@@ -271,7 +271,8 @@ describe('summarizeSources', () => {
 describe('secrets in an address', () => {
   test.each(['token', 'access_token', 'id_token', 'accessToken', 'api_key', 'apikey', 'key', 'client_secret', 'password', 'pwd', 'auth', 'sig',
     'signature', 'appid', 'jsessionid', 'PHPSESSID', 'sessionid', 'session_id', 'session-id', 'sid', 'connect.sid', 'ASPSESSIONIDQQABCD', 'ASP.NET_SessionId',
-    '%74oken', 'api%5Fkey', 'X-Amz-Signature', 'X-Amz-Credential', 'X-Amz-Security-Token', 'X-Goog-Signature'])('the value of %s is not stored', (name) => {
+    '%74oken', 'api%5Fkey', 'X-Amz-Signature', 'X-Amz-Credential', 'X-Amz-Security-Token', 'X-Goog-Signature',
+    'exaApiKey', 'tavilyApiKey', 'exa%41piKey'])('the value of %s is not stored', (name) => {
     const url = `https://a.org/f?id=3&${name}=s3cr%2Fet&b=2`;
     const record = summarizeSources({ toolCalls: calls(page(url, 'x')), text: url });
     const want = `https://a.org/f?id=3&${name}=REDACTED&b=2`;
@@ -299,6 +300,13 @@ describe('secrets in an address', () => {
   test('an escaped name in an address encoded inside another one', () => {
     expect(summarizeSources({ text: 'https://t.co/r?u=https%3A%2F%2Fb.org%2F%3Fsession%5Fid%3Dabc%26id%3D3' }).cited[0].url)
       .toBe('https://t.co/r?u=https%3A%2F%2Fb.org%2F%3Fsession%5Fid%3DREDACTED%26id%3D3');
+  });
+  test('a key this process holds, in any place of the address', () => {
+    const before = process.env.PARALLEL_API_KEY;
+    process.env.PARALLEL_API_KEY = 'made-up+letters-only';
+    try {
+      expect(summarizeSources({ text: 'https://a.org/made-up%2Bletters-only/x?q=made-up+letters-only' }).cited[0].url).toBe('https://a.org/REDACTED/x?q=REDACTED');
+    } finally { if (before === undefined) { delete process.env.PARALLEL_API_KEY; } else { process.env.PARALLEL_API_KEY = before; } }
   });
   test('ordinary parameters stay', () => {
     const url = 'https://a.org/x?monkey=1&design=2&keyword=3&author=4&X-Amz-Date=5&code=6&state=7&side=8&sessions=9&%zz=10&token=';

@@ -51,6 +51,19 @@ describe('loadCredentials: local bearer projection', () => {
     expect(process.env.LAB_API_KEY).toBe('already-set-in-process-env');
   });
 
+  test('a local provider\'s key is masked in error text once credentials are loaded (issue 377)', () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'env-'));
+    process.env.AMICUS_CONFIG_DIR = dir;
+    process.env.AMICUS_ENV_DIR = dir;
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({
+      providers: { lab: { type: 'openai-compatible', baseURL: 'https://x/v1', apiKeyEnv: 'LAB_API_KEY' } },
+    }));
+    process.env.LAB_API_KEY = 'made-up-lab-bearer'; // the user's own variable: masked too, although amicus did not set it
+    jest.resetModules();
+    require('../src/utils/env-loader').loadCredentials();
+    expect(require('../src/utils/redact-provider-error').redactProviderError('refused made-up-lab-bearer')).toBe('refused <redacted>');
+  });
+
   test('refreshCredentials replaces a local bearer, and keeps it while config.json cannot be parsed (issue 374)', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'env-'));
     process.env.AMICUS_CONFIG_DIR = dir;

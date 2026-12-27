@@ -172,9 +172,12 @@ describe('the four shapes added by the owner decision of 2026-12-03 (fix round 2
     'sk-admin-': ['sk', 'admin', `FAKE${Z(36)}`].join('-'),
     'xai-': ['xai', `FAKE${Z(36)}`].join('-'),
     gsk_: ['gsk', `FAKE${Z(36)}`].join('_'),
+    // Owner decision 2026-12-27 (issue 377): Tavily and Firecrawl, 20 or more characters after the prefix.
+    'tvly-': ['tvly', 'dev', `FAKE${Z(12)}`].join('-'),
+    'fc-': ['fc', `FAKE${Z(16)}`].join('-'),
   };
 
-  it.each(Object.entries(KEYS))('the scanner refuses a %s key with a 40-character tail', (name, key) => {
+  it.each(Object.entries(KEYS))('the scanner refuses a %s key with the shortest tail it takes', (name, key) => {
     expect(scanForSecrets(`const k = '${key}';\n`, 'src/example.js').map((f) => f.pattern)).toContain(name);
   });
 
@@ -182,6 +185,7 @@ describe('the four shapes added by the owner decision of 2026-12-03 (fix round 2
     const text = [
       'pip install xai-sdk', 'see gsk_config', ['sk', 'admin', 'panel'].join('-'),
       `${['sk', 'svcacct', ''].join('-')}setup`, `xai-${'a'.repeat(39)}`,
+      'pip install tvly-python', 'rfc-2119 and fc-items', '3f2a1bfc-58cc-4372-a567-0e02b2c3d479',
     ].join('\n');
     expect(scanForSecrets(text, 'src/example.js')).toEqual([]);
   });

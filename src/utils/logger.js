@@ -5,6 +5,8 @@
  * Outputs JSON-formatted logs to stderr (stdout reserved for summary output).
  */
 
+const { redactProviderError } = require('./redact-provider-error');
+
 const LOG_LEVELS = { error: 0, warn: 1, info: 2, debug: 3 };
 
 /**
@@ -38,7 +40,8 @@ function log(level, msg, ctx = {}) {
   };
 
   try {
-    console.error(JSON.stringify(entry));
+    // Masked here, so that no caller that logs a raw `err.message` can be forgotten. A mask holds nothing JSON escapes.
+    console.error(redactProviderError(JSON.stringify(entry)));
   } catch (err) {
     // Ignore EPIPE errors when pipe is closed (e.g., during shutdown)
     if (err.code !== 'EPIPE') {

@@ -163,7 +163,7 @@ async function createSession(client, directory, taskId) {
   });
 
   if (result.error) {
-    throw new Error(result.error.message || 'Failed to create session');
+    throw new Error(require('./utils/redact-provider-error').redactProviderError(result.error.message) || 'Failed to create session');
   }
 
   // Handle both direct ID and nested session.id
@@ -882,9 +882,22 @@ async function startServer(options = {}) {
   // Named mutant "GIVENVARSIGNORED": drop `options.webSearchVars ||`; reddens tests/opencode-client-web-search.test.js "variables the caller settled win ...".
   const { resolveWebSearch, agentsMaySearch, withWebSearchVars } = require('./utils/web-search');
   const searchVars = agentsMaySearch(options.agents) ? options.webSearchVars || resolveWebSearch().vars : {};
-  const sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,
-    () => withOutputTokenFlag(outputBudget, () => withWebSearchVars(searchVars,
-      () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))))));
+  let sdkServer;
+  try {
+    sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,
+      () => withOutputTokenFlag(outputBudget, () => withWebSearchVars(searchVars,
+        () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))))));
+  } catch (err) {
+    // The SDK quotes what the engine printed, and for a config file it cannot parse that is the whole file, keys filled
+    // in (measured on 1.19.6, issue 377). Every caller writes this message to a file, so it is masked once, here.
+    // Named mutant "STARTERRORRAW": drop the two assignments; reddens tests/engine-error-keys.test.js "an engine that will not start ...".
+    if (err instanceof Error) {
+      const { redactProviderError } = require('./utils/redact-provider-error');
+      err.message = redactProviderError(err.message);
+      err.stack = redactProviderError(err.stack);
+    }
+    throw err;
+  }
   const { logger } = require('./utils/logger');
   logger.debug('OpenCode server started', {
     startMs: Date.now() - startedAt,

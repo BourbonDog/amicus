@@ -8,6 +8,7 @@
 const { logger } = require('./logger');
 const { loadEnvEntries, PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('./api-key-store');
 const { readAuthJsonKeys } = require('./auth-json');
+const { holdKeyName } = require('./redact-provider-error');
 
 /** Variable -> the value Amicus gave it. null until loadCredentials() runs, so a refresh cannot pull keys into a process that never loaded any. */
 let owned = null;
@@ -50,7 +51,9 @@ function fillUnset(fileEntries, authKeys, previous = new Map()) {
   try {
     const { getLocalProviders } = require('./local-providers');
     for (const { apiKeyEnv } of Object.values(getLocalProviders())) {
-      if (apiKeyEnv) { fill(apiKeyEnv, fileEntries.get(apiKeyEnv), `Loaded ${apiKeyEnv} from amicus .env`); }
+      if (!apiKeyEnv) { continue; }
+      holdKeyName(apiKeyEnv); // masked in error text from here on
+      fill(apiKeyEnv, fileEntries.get(apiKeyEnv), `Loaded ${apiKeyEnv} from amicus .env`);
     }
   } catch (_err) { /* best-effort: a bad providers block must never break credential load */ }
 

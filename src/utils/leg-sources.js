@@ -24,7 +24,7 @@ const DOTS_IN_BRACKETS_OR_PATH = /(?:\.{3}|…)[\])}/]/;
 // A parameter's name and its equals sign, also in an address percent-encoded inside another one.
 const PARAM = /(?:[?&;#]|%(?:3F|26|3B|23))((?:(?!%(?:3F|26|3B|23|3D))[^?=&;#])*)(=|%3D)/gi;
 // Names that say the value is a secret or a session id, whole or after a separator (X-Amz-Signature, connect.sid).
-const SECRET_NAME = /(?:^|[-_.])(?:(?:access|api|app|auth|client|id|refresh|secret|session)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt|appid|(?:j|php)?sess(?:ion)?[-_]?id|sid|aspsessionid[a-z0-9]*)$/i;
+const SECRET_NAME = /(?:^|[-_.])(?:(?:access|api|app|auth|client|id|refresh|secret|session|exaapi|tavilyapi)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt|appid|(?:j|php)?sess(?:ion)?[-_]?id|sid|aspsessionid[a-z0-9]*)$/i;
 // Escapes whose character would change what the address asks for. In a path & and + have no other meaning (/wiki/AT%26T).
 const PATH_ESCAPES = /%(?=23|25|3F)/gi;
 const QUERY_ESCAPES = /%(?=23|25|26|2B)/gi;

@@ -13,8 +13,14 @@
  * inside the workflow's evidence artifact, unredacted.
  *
  * It is NOT the secret — `redactSecret` (utils/api-key-validation.js) handles
- * that, and only on the validation path, where the key is in hand. Here there is
- * no key to match against: the identifier must be recognised by its SHAPE.
+ * that, and only on the validation path, where the key is in hand. Here the
+ * identifier must be recognised by its SHAPE.
+ *
+ * Since the owner's decision of 2026-12-27 (issue 377) it also masks
+ *   - BY VALUE, every key this process holds (`heldKeys`), whatever it looks like;
+ *   - `tvly-` and `fc-` keys, loose like `sk-or-`;
+ *   - what follows `Bearer ` or `x-api-key:`, when it is key material of 16 or more characters;
+ *   - the value of `exaApiKey` and `tavilyApiKey` at any length, and of `<NAME>_API_KEY=` from `MIN_KEY` characters up.
  *
  * Deliberately narrow. This runs on every provider error that reaches a death
  * reason, and an over-eager rule would eat the figures a reader needs ("can only
@@ -33,13 +39,44 @@
  * assumptions, not vendor-verified: a key of one of them with fewer than 40 characters
  * after its prefix is NOT matched, here or by the scanner. Also NOT matched: GitHub tokens other
  * than `ghp_` (`github_pat_`, `gho_`), other vendors' formats, a `/keys/<id>` that is
- * JSON-escaped or percent-encoded, and ids of 31 characters or fewer. The reason for
+ * JSON-escaped or percent-encoded, ids of 31 characters or fewer, and a key written out in a
+ * config file (`"apiKey": "…"`) that has no known shape and is not one this process holds. The reason for
  * the narrowness stands for everything else: no bare hex, no generic token rule.
  */
 
 'use strict';
 
 const { SECRET_PATTERNS } = require('./secret-patterns');
+const { PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('./provider-registry');
+
+/** Under this a value is a placeholder ("not-needed", "undefined") or too common a word to blank out of a text. */
+const MIN_KEY = 12;
+
+/** The variables that hold a key: providers, the search and page-reader services, and local providers as they are loaded. */
+const HELD_KEY_NAMES = new Set([...Object.values(PROVIDER_ENV_MAP), ...Object.keys(LEGACY_KEY_NAMES),
+  'PARALLEL_API_KEY', 'EXA_API_KEY', 'TAVILY_API_KEY', 'FIRECRAWL_API_KEY']);
+
+/** Name one more variable that holds a key (utils/env-loader.js, for a local provider's `apiKeyEnv`). Names only: a value is never kept. */
+function holdKeyName(name) { HELD_KEY_NAMES.add(name); }
+
+/** A key as a pattern: every character that is not a letter or digit also percent-encoded, once or more often. */
+function spellings(key) {
+  return key.replace(/[^A-Za-z0-9]/gu, (c) => {
+    const encoded = [...Buffer.from(c)].map((byte) => `%(?:25)*${byte.toString(16).padStart(2, '0')}`).join('');
+    return `(?:${c.replace(/[\\^$.*+?()[\]{}|/-]/, '\\$&')}|${encoded})`;
+  });
+}
+
+/**
+ * The keys this process holds now, as one pattern, or null. Read on every call: a refresh can replace or remove a key
+ * (issue 374). The longest first, so that a key inside another one does not leave the rest of it behind.
+ * Named mutant "HELDSHORTFIRST": sort the other way; reddens tests/utils/redact-provider-error.test.js "H3 ...".
+ * @returns {?RegExp}
+ */
+function heldKeys() {
+  const keys = [...HELD_KEY_NAMES].map((name) => (process.env[name] || '').trim()).filter((key) => key.length >= MIN_KEY);
+  return keys.length ? new RegExp(keys.sort((a, b) => b.length - a.length).map(spellings).join('|'), 'gi') : null;
+}
 
 /**
  * A `/keys/` path segment followed by an identifier: at least 32 characters of
@@ -82,6 +119,15 @@ const KEY_PATH_ID = /(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-
 const KEY_QUERY_ID = /([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi;
 
 /**
+ * A key by the words before it (issue 377). A header's value is masked only when it is key material, so "Bearer token is
+ * required" stays; the quotes and backslashes are those of JSON. The parameters are the search services' own, so any value
+ * is a key; their sentence's closing bracket or full stop is not part of it. `$`, `{` and `<` start a placeholder.
+ */
+const HEADER_KEY = /(Bearer(?:\s|%20)+|x-api-key\\*["']?\s*[:=]\s*\\*["']?)((?:[\w.~+/-]|%(?:2B|2F|3D)){15,}(?:[\w~+/-]|%(?:2B|2F|3D))=*)/gi;
+const SERVICE_QUERY_KEY = /((?:exa|tavily)ApiKey(?:=|%3D))[^\s&#"'<>()\\,;]*[^\s&#"'<>()\\,;.]/gi;
+const ASSIGNED_KEY = new RegExp(`(_API_KEY=\\\\*["']?)[^\\s&"'<>(){}$\\\\,;]{${MIN_KEY - 1},}[^\\s&"'<>(){}$\\\\,;.]`, 'g');
+
+/**
  * Bare vendor keys (the owner's amendment of 2026-12-03). ONE home for the shapes,
  * `utils/secret-patterns.js`, which `scripts/check-secrets.js` reads too, so the
  * redactor and the commit gate cannot drift apart. `kind: 'key'` entries only: the
@@ -106,7 +152,7 @@ const BARE_KEYS = SECRET_PATTERNS.filter((p) => p.kind === 'key')
  * after the key-material test). Every other shape is TIGHT (a fixed or long tail of a key
  * alphabet that words do not reach) and is redacted exactly as the scanner matches.
  */
-const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);
+const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_', 'tvly-', 'fc-']);
 
 /**
  * Key material (re-review R1-I1, rule (c), the reviewer's predicate verbatim): an
@@ -125,7 +171,7 @@ function looksLikeKeyMaterial(tail) {
 }
 
 /**
- * Redact key-management identifiers and bare vendor keys from provider error text.
+ * Redact key-management identifiers, bare vendor keys and the keys this process holds from provider error text.
  *
  * Non-strings (null, undefined, an Error object, a number) pass straight
  * through: the one call site guards on truthiness and hands this whatever the
@@ -133,12 +179,17 @@ function looksLikeKeyMaterial(tail) {
  * or throw.
  *
  * @param {*} text the provider's error text
- * @returns {*} the same value, with any `/keys/<id>` or key-query id, and any bare
- *   vendor key, replaced by `<redacted>`
+ * @returns {*} the same value, with every id and key replaced by `<redacted>`
  */
 function redactProviderError(text) {
   if (typeof text !== 'string' || text.length === 0) { return text; }
-  const ids = text.replace(KEY_PATH_ID, '$1<redacted>').replace(KEY_QUERY_ID, '$1<redacted>');
+  // Whole keys first: a shape can cover only a part of one.
+  // Named mutant "HELDLAST": mask the held keys after the shapes; reddens tests/utils/redact-provider-error.test.js "H6 ...".
+  const held = heldKeys();
+  const ids = (held ? text.replace(held, '<redacted>') : text)
+    .replace(KEY_PATH_ID, '$1<redacted>').replace(KEY_QUERY_ID, '$1<redacted>')
+    .replace(SERVICE_QUERY_KEY, '$1<redacted>').replace(ASSIGNED_KEY, '$1<redacted>')
+    .replace(HEADER_KEY, (m, before, value) => (looksLikeKeyMaterial(value) ? `${before}<redacted>` : m));
   return BARE_KEYS.reduce((acc, { name, re }) => acc.replace(re, (m) => (
     !LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m)), ids);
 }
@@ -167,4 +218,4 @@ function redactErrorBody(error) {
   return redactProviderError(text);
 }
 
-module.exports = { redactProviderError, redactErrorBody };
+module.exports = { redactProviderError, redactErrorBody, holdKeyName };

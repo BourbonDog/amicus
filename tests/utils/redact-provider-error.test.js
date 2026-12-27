@@ -191,6 +191,9 @@ describe('bare vendor keys (owner amendment, 2026-12-03)', () => {
     'sk-admin-': ['sk', 'admin', `FAKE${Z(52)}`].join('-'),
     'xai-': ['xai', `FAKE${Z(76)}`].join('-'),
     gsk_: ['gsk', `FAKE${Z(48)}`].join('_'),
+    // Owner decision 2026-12-27 (issue 377): the search services' two.
+    'tvly-': ['tvly', 'dev', `FAKE${Z(28)}`].join('-'),
+    'fc-': ['fc', `FAKE${Z(28)}`].join('-'),
   };
   const HEX = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
@@ -397,5 +400,152 @@ describe('redactErrorBody keeps an empty body as it was (lane sec close-out)', (
 
   test('E2 an object with no message is still serialized, then redacted', () => {
     expect(redactErrorBody({ code: 502 })).toBe('{"code":502}');
+  });
+});
+
+/**
+ * Issue 377, owner decision 2026-12-27: the shapes a search or page-reader key arrives in. Made-up keys only,
+ * put together at runtime like the ones above.
+ */
+describe('search and page-reader keys (issue 377)', () => {
+  const HEX32 = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  const FC = ['fc', HEX32].join('-');
+  const TVLY = ['tvly', 'dev', 'Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56'].join('-');
+  const PLAIN = 'Zq9madeUp4search7Key2value'; // no vendor prefix: only what stands before it says it is a key
+
+  test.each([
+    ['the measured Exa text', `Transport error (POST https://mcp.exa.ai/mcp?exaApiKey=${PLAIN})`, 'Transport error (POST https://mcp.exa.ai/mcp?exaApiKey=<redacted>)'],
+    ['exaApiKey, short, more after it', 'GET /mcp?exaApiKey=ab1&tools=x failed.', 'GET /mcp?exaApiKey=<redacted>&tools=x failed.'],
+    ['tavilyApiKey, end of a sentence', `at https://mcp.tavily.com/mcp/?tavilyApiKey=${TVLY}.`, 'at https://mcp.tavily.com/mcp/?tavilyApiKey=<redacted>.'],
+    ['exaApiKey, percent-encoded', `?u=https%3A%2F%2Fmcp.exa.ai%2Fmcp%3FexaApiKey%3D${PLAIN} x`, '?u=https%3A%2F%2Fmcp.exa.ai%2Fmcp%3FexaApiKey%3D<redacted> x'],
+    ['a bearer header', `Authorization: Bearer ${PLAIN}`, 'Authorization: Bearer <redacted>'],
+    ['a bearer header in JSON', JSON.stringify({ authorization: `bearer ${PLAIN}`, n: 1 }), '{"authorization":"bearer <redacted>","n":1}'],
+    ['a bearer token with dots and padding', `Bearer eyJhbGciOi.${PLAIN}/x+y==, then`, 'Bearer <redacted>, then'],
+    ['a bearer token percent-encoded', `h=Bearer%20${PLAIN}%2Bab%3D&x=1`, 'h=Bearer%20<redacted>&x=1'],
+    ['x-api-key', `x-api-key: ${PLAIN}`, 'x-api-key: <redacted>'],
+    ['x-api-key in JSON', JSON.stringify({ 'X-Api-Key': PLAIN }), '{"X-Api-Key":"<redacted>"}'],
+    ['x-api-key in JSON inside JSON', JSON.stringify(JSON.stringify({ 'x-api-key': PLAIN })), JSON.stringify(JSON.stringify({ 'x-api-key': '<redacted>' }))],
+    ['an assignment', `PARALLEL_API_KEY=${PLAIN} amicus`, 'PARALLEL_API_KEY=<redacted> amicus'],
+    ['a quoted assignment', `$env:EXA_API_KEY="${PLAIN}"; x`, '$env:EXA_API_KEY="<redacted>"; x'],
+    ['a bare Firecrawl key', `Unauthorized: ${FC}.`, 'Unauthorized: <redacted>.'],
+    ['a bare Tavily key', `Unauthorized: ${TVLY}.`, 'Unauthorized: <redacted>.'],
+  ])('W1 %s', (_name, raw, want) => {
+    expect(redactProviderError(raw)).toBe(want);
+    expect(redactProviderError(want)).toBe(want); // a masked text is left as it is
+  });
+
+  test('W2 ordinary text is unchanged', () => {
+    const plain = [
+      'Bearer token is required', 'Authorization: Bearer <key>', 'WWW-Authenticate: Bearer realm="https://a.org", error="invalid_token"',
+      'Bearer authentication-scheme-is-not-supported', 'the x-api-key header is missing', 'x-api-key: required', 'x-api-key: <your key>',
+      'StatusCode: non 2xx status code (401 POST https://search.parallel.ai/mcp)', 'Transport error (POST https://search.parallel.ai/mcp)',
+      'set PARALLEL_API_KEY=<key>', 'PARALLEL_API_KEY is not set', 'EXA_API_KEY=undefined', 'export EXA_API_KEY=${EXA_API_KEY}',
+      'Invalid OPENAI_API_KEY: authentication failed', '?exaApiKey=<key>', 'pass exaApiKey in the address',
+      'rfc-2119-and-friends', 'kfc-restaurant-reviews-2026-edition', 'fc-0', 'tvly-python 0.7.1', 'tvly-search-integration-notes-2026-edition-v2',
+      '3f2a1bfc-58cc-4372-a567-0e02b2c3d479', 'f47ac10b-58cc-43fc-a567-0e02b2c3d479', // a UUID with "fc-" in it
+      '00-4bf92f3577b34da6a3ce929d0e0e47fc-00f067aa0ba902b7-01',                       // a trace header with "fc-" in it
+      '82befb58c0d1e2f30415263748596a7b8c9d0e1f', 'ses_2a3b4c5d6e7f8a9b0c1d2e3f4a', 'council-20261227-1530-ab12', 'can only afford 56097',
+      'https://docs.parallel.ai/search/search-quickstart', 'https://docs.firecrawl.dev/api-reference/authentication',
+    ];
+    expect(plain.filter((s) => redactProviderError(s) !== s)).toEqual([]);
+  });
+
+  test('W3 key material decides a bearer and an x-api-key value, from 16 characters up', () => {
+    expect(redactProviderError('Bearer abcdefghijklmn12')).toBe('Bearer <redacted>');
+    expect(redactProviderError('Bearer abcdefghijklm12')).toBe('Bearer abcdefghijklm12');
+    expect(redactProviderError('x-api-key: abcdefghijklmnopqrst')).toBe('x-api-key: abcdefghijklmnopqrst');
+  });
+});
+
+/** By value: a key this process holds is masked whatever it looks like and wherever it stands. */
+describe('the keys this process holds (issue 377)', () => {
+  const { holdKeyName } = require('../../src/utils/redact-provider-error');
+  const { PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('../../src/utils/provider-registry');
+  const NAMES = [...Object.values(PROVIDER_ENV_MAP), ...Object.keys(LEGACY_KEY_NAMES),
+    'PARALLEL_API_KEY', 'EXA_API_KEY', 'TAVILY_API_KEY', 'FIRECRAWL_API_KEY'];
+  const WORDS = 'only-letters-so-no-shape-fits';
+  const saved = {};
+  beforeEach(() => { for (const n of [...NAMES, 'MADEUP_LAB_BEARER']) { saved[n] = process.env[n]; delete process.env[n]; } });
+  afterEach(() => {
+    for (const [n, v] of Object.entries(saved)) { if (v === undefined) { delete process.env[n]; } else { process.env[n] = v; } }
+  });
+
+  test('H0 a control: with no key held the text is unchanged', () => {
+    expect(redactProviderError(`bad key ${WORDS}`)).toBe(`bad key ${WORDS}`);
+  });
+
+  test.each(NAMES)('H1 the value of %s is masked wherever it stands', (name) => {
+    process.env[name] = WORDS;
+    expect(redactProviderError(`bad key ${WORDS}, x${WORDS}y`)).toBe('bad key <redacted>, x<redacted>y');
+  });
+
+  test('H2 read at call time: a replaced key is masked at once, a removed one no longer', () => {
+    process.env.PARALLEL_API_KEY = WORDS;
+    redactProviderError('warm');
+    process.env.PARALLEL_API_KEY = 'another-key-of-letters';
+    expect(redactProviderError(`${WORDS} another-key-of-letters`)).toBe(`${WORDS} <redacted>`);
+    delete process.env.PARALLEL_API_KEY;
+    expect(redactProviderError('another-key-of-letters')).toBe('another-key-of-letters');
+  });
+
+  test('H3 a key inside another key: the longer one goes whole, in either order', () => {
+    for (const [a, b] of [['EXA_API_KEY', 'OPENAI_API_KEY'], ['OPENAI_API_KEY', 'EXA_API_KEY']]) {
+      process.env[a] = 'inner-key-letters';
+      process.env[b] = 'inner-key-letters-and-the-rest';
+      expect(redactProviderError('x inner-key-letters-and-the-rest y inner-key-letters z')).toBe('x <redacted> y <redacted> z');
+    }
+  });
+
+  test('H4 percent-encoded, once or twice, in either case, and special characters taken literally', () => {
+    const key = 'letters+with/marks=(and).*$';
+    process.env.EXA_API_KEY = key;
+    const once = encodeURIComponent(key);
+    for (const spelled of [key, once, once.toLowerCase(), encodeURIComponent(once), 'letters%2Bwith/marks%3D(and).*$']) {
+      expect(redactProviderError(`?k=${spelled}&x`)).toBe('?k=<redacted>&x');
+    }
+    expect(redactProviderError('letters+with/marks=(and)xx$')).toBe('letters+with/marks=(and)xx$');
+  });
+
+  test('H5 short and placeholder values are not masked; spaces around a value are not part of it', () => {
+    process.env.EXA_API_KEY = 'not-needed1'; // 11
+    process.env.OPENAI_API_KEY = '   ';
+    process.env.TAVILY_API_KEY = '';
+    expect(redactProviderError('not-needed1 is here')).toBe('not-needed1 is here');
+    process.env.EXA_API_KEY = ' twelve-chars ';
+    expect(redactProviderError('a twelve-chars b')).toBe('a <redacted> b');
+  });
+
+  test('H6 a held key goes whole although a shape would take only a part of it', () => {
+    const key = `pre.${['fc', 'a1b2c3d4e5f60718293a4b5c6d7e8f90'].join('-')}.tail`;
+    process.env.FIRECRAWL_API_KEY = key;
+    expect(redactProviderError(`k ${key} k`)).toBe('k <redacted> k');
+  });
+
+  test('H7 a local provider\'s key, once its variable is named', () => {
+    process.env.MADEUP_LAB_BEARER = WORDS;
+    expect(redactProviderError(WORDS)).toBe(WORDS);
+    holdKeyName('MADEUP_LAB_BEARER');
+    expect(redactProviderError(WORDS)).toBe('<redacted>');
+  });
+
+  test('H8 never throws and never changes a non-string, whatever a key holds', () => {
+    process.env.EXA_API_KEY = '\\u([{lone\ud800half^|?';
+    const obj = {};
+    for (const v of [null, undefined, 42, obj, '']) { expect(redactProviderError(v)).toBe(v); }
+    expect(redactProviderError('ordinary')).toBe('ordinary');
+  });
+
+  test('H9 300 KB of hostile text stays fast', () => {
+    NAMES.forEach((n, i) => { process.env[n] = `${'aB'.repeat(60)}${i}`; });
+    const N = 300 * 1024;
+    const runs = ['aB', 'a', '.', ' ', '%', '%25', '\\', '_API_KEY=', '_API_KEY=x.', 'exaApiKey=', 'exaApiKey=.', 'exaApiKey%3D', 'Bearer ', 'Bearer%20', 'Bearer a1.',
+      'x-api-key:', 'x-api-key=', 'x-api-key ', 'x-api-key: \\', 'fc-', 'tvly-', 'tvly-a1', 'fc-a1b2c3d4e5f6g7h8i9j0k1'];
+    const start = Date.now();
+    for (const run of runs) {
+      redactProviderError(run.repeat(N / run.length));
+      redactProviderError(`Bearer ${run.repeat(N / run.length)}!`);
+      redactProviderError(`exaApiKey=${run.repeat(N / run.length)}!`);
+    }
+    expect(Date.now() - start).toBeLessThan(6000);
   });
 });

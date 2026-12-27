@@ -7,7 +7,8 @@
  * :: redactProviderError` masks the `kind: 'key'` entries in provider error text
  * (the owner's amendment of 2026-12-03). One home, so the two cannot drift apart.
  * The first eight entries moved here verbatim from `scripts/check-secrets.js`'s CONFIG;
- * the last four were added by the owner's decision of 2026-12-03 (see their comment).
+ * the next four were added by the owner's decision of 2026-12-03, the last two by that of
+ * 2026-12-27 (see their comments).
  *
  * `kind`: 'key' is a bare vendor key; 'block-header' is the private-key header,
  * which marks where a key block starts but is not itself the secret.
@@ -33,6 +34,10 @@ const SECRET_PATTERNS = Object.freeze([
   { regex: /sk-admin-[A-Za-z0-9_-]{40,}/g, name: 'sk-admin-', description: 'OpenAI admin key', kind: 'key' },
   { regex: /xai-[A-Za-z0-9_-]{40,}/g, name: 'xai-', description: 'xAI API key', kind: 'key' },
   { regex: /gsk_[A-Za-z0-9_-]{40,}/g, name: 'gsk_', description: 'Groq API key', kind: 'key' },
+  // Owner decision 2026-12-27 (issue 377). Not vendor-verified either: Firecrawl's seen keys are 32 hex characters, and
+  // an unbroken run of 20 keeps a UUID (`…bfc-58cc-…`) and a trace header (`…47fc-<16 hex>-01`) out.
+  { regex: /tvly-[A-Za-z0-9_-]{20,}/g, name: 'tvly-', description: 'Tavily API key', kind: 'key' },
+  { regex: /fc-[A-Za-z0-9]{20,}/g, name: 'fc-', description: 'Firecrawl API key', kind: 'key' },
 ]);
 
 module.exports = { SECRET_PATTERNS };
