@@ -131,7 +131,7 @@ test('wave: a listed session that belongs to another project is never written', 
   plant('w4-1', { status: 'running', pid: PID });
   dying(() => {});
   const doc = await status('w4');
-  expect(doc.legs.map((l) => l.status)).toEqual(['running', 'crashed']); // the row reads it through the index, as before
+  expect(doc.legs.map((l) => l.status)).toEqual(['unknown', 'crashed']); // nor read: a wave's legs are in its own project
   expect(fs.readFileSync(file, 'utf-8')).toBe(theirs);
 });
 
@@ -154,6 +154,6 @@ test('wave: one found through the index in another project has its own legs mark
   const doc = JSON.parse((await handlers.amicus_status({ taskId: 'w5' }, path.join(tmp, 'a'))).content[0].text);
   expect(JSON.parse(wave()).status).toBe('crashed');
   expect(JSON.parse(leg())).toMatchObject({ status: 'crashed', reason: 'Parent fan-out process killed' });
-  expect(doc.legs.map((l) => l.status)).toEqual(['crashed', 'running']);
+  expect(doc.legs.map((l) => l.status)).toEqual(['crashed', 'unknown']);
   expect(third()).toBe(thirdBefore);
 });

@@ -99,6 +99,7 @@ describe('a command that names integration files and could also run unit files i
     const r = spawnSync(process.execPath, [require.resolve('jest/bin/jest'), 'tests/utils/monotonic-clock.test.js', INTEGRATION],
       { encoding: 'utf-8', cwd: path.join(__dirname, '..') });
     expect(r.stderr).toMatch(/separate commands/);
+    expect(r.stderr).toMatch(/--testMatch='\*\*\/<name>\.integration\.test\.js'/); // the paid form: the keyless command skips a paid file
     expect(r.stderr).not.toMatch(/PASS|FAIL/);
     expect(r.status).toBe(1);
   }, 60000);

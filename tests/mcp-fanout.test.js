@@ -255,10 +255,22 @@ describe('a wave of another project, found through the session index: its legs\'
   it('a wave of the caller\'s own project reads only that project, whatever the index says of a leg', async () => {
     plant('a', 'own2', { type: 'wave', legs: ['own2-1', 'theirs'] });
     plant('a', 'own2-1', {}, 'mine');
-    plant('b', 'theirs', {}, 'not mine');
+    plant('b', 'theirs', { model: 'm/b' }, 'not mine');
     const { legs } = await status('own2', 'a');
     expect(legs.map((l) => l.messages)).toEqual([1, 0]);
+    expect(legs[1]).toMatchObject({ status: 'unknown', model: null });
     expect(JSON.stringify(legs)).not.toContain('not mine');
+  });
+
+  // Named mutant LEGRECORDBYINDEX: readMetadata(legId, owner), which follows the index when the owner has no such leg.
+  it('a leg with no session folder in the wave\'s project is described by wave.json, not by another project\'s session of its id', async () => {
+    plant('a', 'own6', { type: 'wave', status: 'error', legs: ['own6-1'] });
+    fs.writeFileSync(path.join(tmp, 'a', '.claude', 'amicus_sessions', 'own6', 'wave.json'),
+      JSON.stringify({ legs: [{ taskId: 'own6-1', modelInput: 'm/a', status: 'error', error: 'no route for m/a' }] }));
+    plant('b', 'own6-1', { status: 'error', model: 'm/b', reason: 'the other project\'s reason' });
+    const wave = await status('own6', 'a');
+    expect(wave.legs).toEqual([expect.objectContaining({ status: 'error', model: 'm/a', reason: 'no route for m/a' })]);
+    expect(wave.reason).toBe('1 leg failed: no route for m/a');
   });
 
   // Named mutant INDEXWINS: the owner read from the session index, not from where the wave was found.
