@@ -215,6 +215,20 @@ describe('a task run whose models are all local', () => {
     await offline({ chair });
   });
 
+  // Named mutant "EVIDENCETHROWS": rethrow from the catch in seat-web-search.js :: hasHostedModel.
+  test('evidence that cannot be read is no evidence: no default search and no exception', () => {
+    const hosted = { models: ['gemini', 'gpt'], chair: 'deepseek' };
+    expect(hasHostedModel(hosted)).toBe(true);
+    jest.isolateModules(() => {
+      jest.doMock('../../src/utils/config', () => ({
+        ...jest.requireActual('../../src/utils/config'), loadConfig: () => { throw new Error('unreadable'); },
+      }));
+      try {
+        expect(require('../../src/council/seat-web-search').settleWebSearch(hosted).service).toBeNull();
+      } finally { jest.dontMock('../../src/utils/config'); }
+    });
+  });
+
   test('a bare vendor with no direct route counts when the shipped list or the cached catalog has it on OpenRouter', () => {
     writeConfig({ providers: { ...OLLAMA, deepseek: { type: 'nonsense' } } });
     const local = { models: ['ollama/a', 'ollama/b'] };

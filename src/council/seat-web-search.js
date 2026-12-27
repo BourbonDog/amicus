@@ -35,12 +35,14 @@ function isHosted(id, declared) {
  * @param {{models?: string[], critic?: string|null, chair?: string}} run @returns {boolean}
  */
 function hasHostedModel({ models, critic, chair }) {
-  const aliases = getEffectiveAliases();
-  const declared = (loadConfig() || {}).providers || {};
-  return [...(models || []), critic, chair].some((name) => {
-    const typed = typeof name === 'string' ? name.trim() : '';
-    return isHosted(typed.includes('/') ? typed : aliases[typed], declared);
-  });
+  try {
+    const aliases = getEffectiveAliases();
+    const declared = (loadConfig() || {}).providers || {};
+    return [...(models || []), critic, chair].some((name) => {
+      const typed = typeof name === 'string' ? name.trim() : '';
+      return isHosted(typed.includes('/') ? typed : aliases[typed], declared);
+    });
+  } catch { return false; } // evidence that cannot be read is no evidence. Named mutant "EVIDENCETHROWS": rethrow; reddens tests/council/web-search-default.test.js "evidence that cannot be read ...".
 }
 
 /**
