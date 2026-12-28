@@ -1,6 +1,6 @@
 /**
  * Keeps the site's privacy page and PRIVACY.md in step: same effective date,
- * and the Engine preparation section and the engine session data bullet say the same thing in both.
+ * and the Web search and Engine preparation sections, the local-model paragraph and the engine session data bullet say the same thing in both.
  */
 const fs = require('fs');
 const path = require('path');
@@ -18,7 +18,7 @@ describe('privacy policy pages', () => {
     expect(mdDate).not.toBeNull();
     expect(siteDate).not.toBeNull();
     expect(siteDate[1].trim()).toBe(mdDate[1].trim());
-    expect(mdDate[1].trim()).toBe('December 17, 2026');
+    expect(mdDate[1].trim()).toBe('December 28, 2026');
   });
 
   test("the engine's session data bullet is PRIVACY.md's", () => {
@@ -39,6 +39,25 @@ describe('privacy policy pages', () => {
     expect(i).toBeGreaterThan(-1);
     expect(headings[i - 1]).toBe('Update checks');
     expect(headings[i + 1]).toBe("Children's privacy");
+  });
+
+  const siteWords = (s) => collapse(s.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  const mdWords = (s) => collapse(s.replace(/<https?:\/\/([^>]+)>/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^- /gm, '').replace(/\*\*/g, '').replace(/`/g, ''));
+
+  test("the Web search section's text is PRIVACY.md's", () => {
+    const siteSection = /<h2>Web search<\/h2>([\s\S]*?)<h2>/.exec(html);
+    const mdSection = /^## Web search\n([\s\S]*?)^## /m.exec(md);
+    expect(siteSection).not.toBeNull();
+    expect(mdSection).not.toBeNull();
+    expect(siteWords(siteSection[1])).toBe(mdWords(mdSection[1]));
+  });
+
+  test("the paragraph on local models is PRIVACY.md's", () => {
+    const sitePart = /<p>(If you use a <strong>local<\/strong>[\s\S]*?)<\/p>/.exec(html);
+    const mdPart = /^(If you use a \*\*local\*\*[\s\S]*?)\n\n/m.exec(md);
+    expect(sitePart).not.toBeNull();
+    expect(mdPart).not.toBeNull();
+    expect(siteWords(sitePart[1])).toBe(mdWords(mdPart[1]));
   });
 
   test("its text is PRIVACY.md's", () => {

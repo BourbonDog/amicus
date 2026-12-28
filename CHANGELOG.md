@@ -5,6 +5,13 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.24.0] - 2026-12-28
+
+Council task runs can now search the web by default, and you can see which pages each seat really opened. The chair now
+reads what the judges wrote, not only their votes. You can use your own Parallel key for search, and amicus masks keys in
+more of what it prints and saves. **Two things change what leaves your machine:** search queries go to Parallel unless you
+turn search off, and judges' notes and the addresses seats used can reach more of the models' providers. See Changed.
+
 ### Added
 
 - **You can now see which web pages each council seat really opened.** The report has a new section, "Sources each seat
@@ -70,7 +77,8 @@ All notable changes to Amicus are documented here. Format follows
   says; it still names the file, and the line and column of a mistake. If a local provider's key is an ordinary word, such
   as `litellm-proxy`, that word is masked in errors too. **Still not masked:** a key shorter than 12 characters, unless
   its place or form gives it away; a key amicus does not hold and whose form it does not know; and, in a session's saved
-  log (`conversation.jsonl`), the addresses and tool inputs a model wrote and its own words. (#377)
+  log (`conversation.jsonl`), the addresses and tool inputs a model wrote and its own words. The hint that shows which key
+  is stored no longer shows a key of 8 characters or fewer in full. (#377)
 - **A local provider named `parallel` or `exa` no longer has its key sent to that search service.** (#377)
 - **`amicus key <id> --remove` no longer deletes a key that another local provider uses too.** When two providers read their
   key from the same variable, it stays for the other one, and amicus says so. (#377)

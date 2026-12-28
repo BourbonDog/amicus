@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.23.3** (2026-12-26). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.24.0** (2026-12-28). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1, v4.16.2 and v4.23.1–v4.23.3) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window, v4.23.1's `engine-db` and `opencode-config` doctor rows, v4.23.2's `resumeFailed` and `subtreeCost` fields, v4.23.3's per-leg `reason` in a failed wave's status) it did so to
@@ -37,9 +37,10 @@ changed what the CI council may read (the Council Review GitHub Action gives its
 copy of the pull request's head, by default), and v4.22.0 changed who installs the engine's plugin
 package (amicus does, out of process and with a notice, before the engine's first start), and
 v4.23.0 changed where amicus's engines keep their sessions (in a database file of their own, not
-the one every OpenCode on the machine shares), so each gets a section. See `CHANGELOG.md` for what each one contained.
+the one every OpenCode on the machine shares), and v4.24.0 changed what a council's task seats may do and what its
+chair is told (they can search the web by default, and the chair reads the judges' notes), so each gets a section. See `CHANGELOG.md` for what each one contained.
 
-**Status:** v4.0 through **v4.23.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1, v4.16.2 and v4.23.1–v4.23.3 patch releases —
+**Status:** v4.0 through **v4.24.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1, v4.16.2 and v4.23.1–v4.23.3 patch releases —
 everything on this page is a record of what landed, not a plan. Composition — the scope that
 carried the number v4.6 here until the degrade-announcement-invariant milestone took the v4.6.0
 release (2026-08-02) — is now an unscheduled candidate for the next rev, tabled in its own section
@@ -951,6 +952,23 @@ the 1.19.6 engine starts with an OpenCode 2 global config in place unless it hol
 > Why here: moving amicus to OpenCode 2 is a re-platform, not a version step, and it waits on its
 > own triggers (issue 364, step 3). Until then amicus stays on 1.x, so it has to keep working on a
 > machine where OpenCode 2 is installed beside it.
+
+## v4.24 — "A council that looks things up, and shows where it looked" *(web search by default for task councils, sources per seat, a chair that reads the judges, and a search key of your own — issues 375, 376, 378, 379 and the first half of 377)* — ✅ SHIPPED v4.24.0, 2026-12-28
+**Benefit:** a council asked to work something out can find current pages by itself, you can check which of them it
+really opened, and a warning the judges agree on reaches the final answer.
+
+- **★ Task councils search the web by default, through Parallel, with no key** — a run says so in one notice;
+  `"webSearch": "off"` turns it off, and a run whose models are all local does not search by default. *(M)*
+- **★ The report shows the sources each seat opened** — its searches, the pages that opened or failed, and every address it
+  cites, marked as opened, not opened, seen elsewhere or not seen; the judges and the chair get the same summary. *(M)*
+- **★ The chair reads what the judges wrote** — their notes and the reasons for re-votes, not only the votes, and a task
+  chair's RESIDUAL RISK also covers caveats nobody resolved. *(M)*
+- **Your own Parallel key** — `amicus key parallel <key>` tests it for free and saves it; a run whose searches were
+  refused for too many requests says so, and `amicus doctor` shows the search service in use. *(M)*
+- **Keys are masked in more places** — every key amicus holds, by its value, in the errors and log lines it prints and
+  saves. *(S)*
+> Why here: seats were told to check facts and had no way to find a page, so they guessed addresses. Search fixes that only
+> if a reader can see what was opened, and if the judges' doubts about it reach the answer.
 
 ## Backlog (tracked, not scheduled)
 
