@@ -154,7 +154,7 @@ async function save(entry) {
 }
 const provider = async (args) => { expect(await require('../src/cli-handlers-provider').handleProvider(args)).toBe(0); };
 
-// Named mutant "LINELEFT": drop the call to abandonedSearchVar in either file; the rows of that file go red.
+// Named mutant "LINELEFT": drop the call to abandonedKeyLines in either file; the rows of that file go red.
 describe.each(Object.entries(CHANGES))('%s', (how, change) => {
   test('takes the old search-variable line away with it', async () => {
     setUp({ parallel: { ...LAB, apiKeyEnv: VAR } }, `OPENAI_API_KEY=fake-other\n${VAR}=fake-lab-token\n`);
@@ -164,13 +164,24 @@ describe.each(Object.entries(CHANGES))('%s', (how, change) => {
     expect(process.env[VAR]).toBeUndefined();
   });
 
-  // Council round 1 on PR 387, C2. Named mutant "EXACTCASE" (local-providers.js :: abandonedSearchVar), and drop keyLinesOf for the removals.
+  // Council round 1 on PR 387, C2. Named mutant "EXACTCASE" (local-providers.js :: abandonedKeyLines), and drop keyLinesOf for the removal.
   test('the same for an entry edited by hand, its variable spelled parallel_api_key', async () => {
     setUp({ parallel: { ...LAB, apiKeyEnv: 'parallel_api_key' } }, `OPENAI_API_KEY=fake-other\n${VAR}=fake-lab-token\n`);
     nextProcess();
     await change('parallel');
     expect(envFile()).toBe(`OPENAI_API_KEY=fake-other\n${how.endsWith('with a key') ? 'AMICUS_LOCAL_PARALLEL_KEY=fake-new\n' : ''}`);
     expect(process.env[VAR]).toBeUndefined();
+  });
+
+  // The line itself in that spelling: on Windows it sets the same variable, so nothing here is the shell's.
+  test('a line spelled parallel_api_key goes too, and is not taken for the shell\'s own', async () => {
+    setUp({ parallel: { ...LAB, apiKeyEnv: 'parallel_api_key' } }, 'OPENAI_API_KEY=fake-other\nparallel_api_key=fake-lab-token\n');
+    delete process.env.parallel_api_key;
+    nextProcess();
+    said = [];
+    const result = await change('parallel');
+    expect(envFile()).toBe(`OPENAI_API_KEY=fake-other\n${how.endsWith('with a key') ? 'AMICUS_LOCAL_PARALLEL_KEY=fake-new\n' : ''}`);
+    expect(said.join('') + JSON.stringify(result || {})).not.toContain('still set in your own environment');
   });
 
   test('never deletes a real search key when the provider does not use that variable', async () => {
@@ -191,4 +202,12 @@ test.each(['the setup window, without one', 'provider add, without one', 'provid
   await CHANGES[how]('parallel');
   expect(envFile()).toBe(`${VAR}=fake-shared\n`);
   expect(services().serviceKeyHolder('parallel')).toBe('second');
+});
+
+test('key --remove: a second provider that spells the variable another way keeps its key', async () => {
+  setUp({ one: { ...LAB, apiKeyEnv: VAR }, two: { ...LAB, apiKeyEnv: 'parallel_api_key' } }, `${VAR}=fake-one\n`);
+  nextProcess();
+  await amicusKeyRemove('two');
+  expect(envFile()).toBe(`${VAR}=fake-one\n`);
+  expect(providers().two.apiKeyEnv).toBeUndefined();
 });

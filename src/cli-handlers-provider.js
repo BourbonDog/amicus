@@ -10,7 +10,7 @@
 'use strict';
 
 const {
-  PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, abandonedSearchVar, getLocalProviders,
+  PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, abandonedKeyLines, getLocalProviders,
 } = require('./utils/local-providers');
 const { serviceOfVar, keyLinesOf } = require('./utils/web-search');
 const { releasedKeyNotes } = require('./utils/service-key-status');
@@ -111,9 +111,9 @@ async function doAdd(id, args, d) {
     const saved = d.saveApiKey(built.entry.apiKeyEnv, built.bearerValue);
     if (saved && saved.success === false) { d.warn(saved.error); return 1; }
   }
-  const abandoned = abandonedSearchVar(config.providers, id, v.normalized.apiKeyEnv);
-  const notes = abandoned ? releasedKeyNotes(abandoned) : [];
-  if (abandoned) { d.removeApiKey(abandoned); }
+  const abandoned = abandonedKeyLines(config.providers, id, v.normalized.apiKeyEnv);
+  const notes = releasedKeyNotes(abandoned[0]);
+  for (const name of abandoned) { d.removeApiKey(name); }
   config.providers = config.providers || {};
   config.providers[id] = v.normalized;
   // B7/D4: do NOT seed config.default here. A bare id is unresolvable by resolveModel

@@ -50,10 +50,10 @@ test.each([
 test.each([
   ['PARALLEL_API_KEY', 'parallel', 'Parallel, no key: free, with lower limits'],
   ['EXA_API_KEY', 'exa', 'Exa, no key'],
-])('a local provider\'s key under %s, in any letter case, is not a search key, and the row says where it goes', (name, webSearch, message) => {
+])('a local provider\'s key under %s, in any letter case, is not a search key, and the row says so', (name, webSearch, message) => {
   const text = JSON.stringify({ webSearch, providers: { lab: { apiKeyEnv: name.toLowerCase() } } });
   expect(row({ [name]: KEY }, text)).toMatchObject({ status: 'ok',
-    message: `${message}. ${name} is set, but amicus takes it for the key of local provider 'lab': it goes to that provider, not to the search service` });
+    message: `${message}. ${name} is set, but amicus takes it for the key of local provider 'lab' and does not use it for search` });
   expect(row({}, text)).toMatchObject({ status: 'ok', message }); // nothing set: nothing to say
 });
 

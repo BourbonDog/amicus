@@ -20,10 +20,10 @@ function evaluateWebSearch(d) {
   const isSet = (service) => Boolean((env[SERVICE_KEY_VARS[service]] || '').trim());
   const holder = (service) => keyHolder((require('./config').loadConfig() || {}).providers, service);
   const has = (service) => isSet(service) && !holder(service);
-  // It can be a search key the user exported: amicus cannot tell, so it says where the value goes.
+  // It can be a search key the user exported: amicus cannot tell, so it says whose it takes it for.
   // Named mutant "HOLDERUNSAID": '' always; reddens tests/doctor-web-search.test.js "a local provider's key ...".
   const held = (service) => (isSet(service) && holder(service)
-    ? `. ${SERVICE_KEY_VARS[service]} is set, but amicus takes it for the key of local provider '${holder(service)}': it goes to that provider, not to the search service` : '');
+    ? `. ${SERVICE_KEY_VARS[service]} is set, but amicus takes it for the key of local provider '${holder(service)}' and does not use it for search` : '');
 
   const resolved = resolveWebSearch({ env, configPath });
   if (resolved.service === 'parallel') {

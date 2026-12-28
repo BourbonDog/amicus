@@ -53,7 +53,7 @@ function formatLocalKeyList(localProviders, envEntries) {
  */
 async function handleLocalKey(entry, provider, args) {
   const { saveRawEnv, removeRawEnv } = require('./utils/api-key-store');
-  const { deriveKeyEnv } = require('./utils/local-providers');
+  const { deriveKeyEnv, abandonedKeyLines } = require('./utils/local-providers');
   const envVar = entry.apiKeyEnv || deriveKeyEnv(provider);
 
   if (args.remove) {
@@ -61,7 +61,8 @@ async function handleLocalKey(entry, provider, args) {
     const { loadConfigForWrite, saveConfig } = require('./utils/config');
     const config = loadConfigForWrite() || {};
     const notes = require('./utils/service-key-status').releasedKeyNotes(envVar);
-    for (const name of require('./utils/web-search').keyLinesOf(envVar)) { removeRawEnv(name); }
+    // Named mutant "SIBLINGLOST": keyLinesOf(envVar) without asking who else uses it; reddens tests/local-key-search-variable.test.js "key --remove: a second provider ...".
+    for (const name of new Set([envVar, ...abandonedKeyLines(config.providers, provider)])) { removeRawEnv(name); }
     // B3 (whole-branch review): clear the apiKeyEnv stamp too, not just the .env
     // line, so --remove is symmetric with `amicus key <token>` (which stamps
     // apiKeyEnv onto config.providers[id] the first time a bearer is added — see

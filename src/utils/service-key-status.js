@@ -4,21 +4,26 @@
  */
 'use strict';
 
-const { SERVICE_KEY_VARS, serviceOfVar, resolveWebSearch, webSearchKeyNote } = require('./web-search');
+const { SERVICE_KEY_VARS, serviceOfVar, keyLinesOf, resolveWebSearch, webSearchKeyNote } = require('./web-search');
 
 /**
  * The key the user's own environment holds, or null. Call it BEFORE a save or a removal. The loader knows what it put there.
  * A process that never loaded (the setup window, started by a CLI that did, so it inherits the file's value) compares with
  * the file instead; there, a value the user set that equals the saved one cannot be told apart.
  * Named mutant "FILEDECIDES": always compare with the file; reddens tests/service-key-status.test.js "... the value that is also saved".
- * @param {string} id @returns {string|null}
+ * @param {string} id @param {string} [spelled] the variable as a provider's entry spells it: on Windows its .env line, in that
+ *   letter case, sets the same variable @returns {string|null}
  */
-function ownEnvironmentKey(id) {
+function ownEnvironmentKey(id, spelled) {
   const name = Object.prototype.hasOwnProperty.call(SERVICE_KEY_VARS, id) ? SERVICE_KEY_VARS[id] : null;
   const value = name && process.env[name];
   if (!value) { return null; }
-  const supplied = require('./env-loader').suppliedValue(name); // lazy: the loader loads service-keys.js, which loads this
-  return value === (supplied === undefined ? require('./api-key-store').loadEnvEntries().get(name) : supplied) ? null : value;
+  const { suppliedValue } = require('./env-loader'); // lazy: the loader loads service-keys.js, which loads this
+  const given = keyLinesOf(spelled || name).map((n) => {
+    const supplied = suppliedValue(n);
+    return supplied === undefined ? require('./api-key-store').loadEnvEntries().get(n) : supplied;
+  });
+  return given.includes(value) ? null : value;
 }
 
 /** @param {string} id @param {string} key the key just saved @param {string|null} own ownEnvironmentKey(id) before the save @returns {string[]} */
@@ -42,11 +47,11 @@ function removedKeyNotes(id, own) {
 /**
  * The same lines when a local provider lets go of the variable: the shell can export it too, and the engine then reads that
  * value as a search key. Call it BEFORE the removal.
- * @param {string} envVar the provider's old `apiKeyEnv` @returns {string[]} [] for a name no search service reads
+ * @param {string} [envVar] the provider's old `apiKeyEnv` @returns {string[]} [] for a name no search service reads
  */
 function releasedKeyNotes(envVar) {
   const service = serviceOfVar(envVar);
-  return service ? removedKeyNotes(service, ownEnvironmentKey(service)) : [];
+  return service ? removedKeyNotes(service, ownEnvironmentKey(service, envVar)) : [];
 }
 
 module.exports = { ownEnvironmentKey, savedKeyNotes, removedKeyNotes, releasedKeyNotes };
