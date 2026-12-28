@@ -58,6 +58,15 @@ describe('ownEnvironmentKey', () => {
     expect(status.ownEnvironmentKey('parallel')).toBe(own);
   });
 
+  // On Windows a line spelled parallel_api_key sets PARALLEL_API_KEY. Named mutant "FALSEOWN" (service-key-status.js): ignore `spelled`.
+  test('a provider lets go of a line in another letter case: its value is not the shell\'s own, another one is', () => {
+    fs.writeFileSync(path.join(tmp, '.env'), 'parallel_api_key=key-b\n');
+    process.env[VAR] = 'key-b';
+    expect(status.releasedKeyNotes('parallel_api_key')).toEqual([]);
+    process.env[VAR] = 'key-a';
+    expect(status.releasedKeyNotes('parallel_api_key')).toEqual([expect.stringContaining('still set in your own environment')]);
+  });
+
   test.each(['constructor', '__proto__', undefined])('no such service: %s', (id) => {
     expect(status.ownEnvironmentKey(id)).toBeNull();
   });
