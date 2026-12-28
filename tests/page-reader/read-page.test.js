@@ -117,6 +117,31 @@ test('a refused address is sent nowhere', async () => {
   expect(fetchFn).not.toHaveBeenCalled();
 });
 
+test('the lookup given is the one that guards the address', async () => {
+  const fetchFn = jest.fn();
+  const inside = async () => [{ address: '10.0.0.5', family: 4 }];
+  await expect(run(fetchFn, { lookup: inside })).resolves.toEqual({ problem: 'the address is private or local' });
+  expect(fetchFn).not.toHaveBeenCalled();
+});
+
+test('a call stopped during the last reader says so, not that reader\'s failure', async () => {
+  const caller = new AbortController();
+  const fetchFn = services({ parallel: () => { caller.abort(); return gone.parallel(); } });
+  await expect(run(fetchFn, { setting: 'parallel', signal: caller.signal })).resolves.toEqual({ problem: 'the call was stopped' });
+});
+
+test('a call already stopped looks no name up', async () => {
+  const asked = jest.fn(lookup);
+  await expect(run(jest.fn(), { signal: AbortSignal.abort(), lookup: asked })).resolves.toEqual({ problem: 'the call was stopped' });
+  expect(asked).not.toHaveBeenCalled();
+});
+
+test('what follows # is not sent', async () => {
+  const fetchFn = services({ parallel: () => good.parallel(LONG) });
+  await readOutside('https://a.org/file/AbC?id=3#decryption-key', { setting: 'auto', env, fetchFn, lookup });
+  expect(JSON.parse(fetchFn.mock.calls[0][1].body).params.arguments.urls).toEqual(['https://a.org/file/AbC?id=3']);
+});
+
 test('the address is sent as it was checked', async () => {
   const fetchFn = services({ parallel: () => good.parallel(LONG) });
   await readOutside('https://a.org\\@b.org/x', { setting: 'auto', env, fetchFn, lookup });

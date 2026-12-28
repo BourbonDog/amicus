@@ -95,6 +95,30 @@ describe('a good answer', () => {
     await expect(read('firecrawl', new Response(two, { headers: { 'content-type': 'text/event-stream' } }))).resolves.toEqual({ text: 'b' });
   });
 
+  const stream = (text, open = false, cancel = () => {}) => new Response(new ReadableStream({
+    start(c) { for (const byte of Buffer.from(text)) { c.enqueue(Uint8Array.of(byte)); } if (!open) { c.close(); } },
+    cancel,
+  }), { headers: { 'content-type': 'text/event-stream' } });
+  const event = `data: ${JSON.stringify(firecrawlPage('é'))}`;
+
+  test.each([
+    ['an id first', `id: 1\nevent: message\n${event}\n\n`],
+    ['a comment first', `: ping\n\n${event}\n\n`],
+    ['a retry first', `retry: 3000\n\n${event}\n\n`],
+    ['a blank line first', `\r\n\r\nevent: message\r\n${event}\r\n\r\n`],
+    ['an empty data event first', `data:\n\n${event}\n\n`],
+    ['no blank line at the end', event],
+    ['data over two lines', `${event.replace(',', ',\ndata: ')}\n\n`],
+  ])('an event stream with %s', async (_what, text) => {
+    await expect(read('firecrawl', stream(text))).resolves.toEqual({ text: 'é' });
+  });
+
+  test('a stream that is left open is read no further than the result', async () => {
+    const cancel = jest.fn();
+    await expect(read('firecrawl', stream(`${event}\n\n`, true, cancel))).resolves.toEqual({ text: 'é' });
+    expect(cancel).toHaveBeenCalled();
+  });
+
   test('without structuredContent, the same JSON is read from the text', async () => {
     const body = parallelPage('t');
     delete body.result.structuredContent;
@@ -108,6 +132,12 @@ describe('a failure, in fixed words', () => {
     ['parallel', 'a host that does not exist', json(parallelFailed('connect_error', null)), 'could not reach the page'],
     ['parallel', 'a wrong key', json({ code: 16, message: 'Invalid API key (C.1)' }, 401), 'the key was refused'],
     ['parallel', 'a server error', json({}, 503), 'the service answered 503'],
+    ['parallel', 'an error result that holds text', json(answer({ results: [{ full_content: 'text' }] }, true)), 'no usable answer'],
+    ['firecrawl', 'a page that fails', sse(firecrawlPage('Internal error', { statusCode: 500 })), 'the page answered 500'],
+    ['firecrawl', 'a bad gateway', sse(firecrawlPage('Bad gateway', { statusCode: 502 })), 'the page answered 502'],
+    ['firecrawl', 'a page that itself refused', sse(firecrawlError('The page returned 429 Too Many Requests')), 'could not read the page'],
+    ['firecrawl', 'no credits charged', sse(firecrawlError('Scrape failed. No credits were charged.')), 'could not read the page'],
+    ['firecrawl', 'credits as a word of the address', sse(firecrawlError('Could not load https://a.org/film credits')), 'could not read the page'],
     ['parallel', 'no full_content', json(parallelPage(null)), 'no usable answer'],
     ['parallel', 'text that is not JSON', new Response('<html>oops</html>'), 'no usable answer'],
     ['parallel', 'a JSON-RPC error', json({ jsonrpc: '2.0', id: 1, error: { code: -32601, message: 'no such tool' } }), 'no usable answer'],
@@ -130,14 +160,20 @@ describe('a failure, in fixed words', () => {
     ['firecrawl', 'the daily limit, in its own words', sse(firecrawlError('The daily limit without an account was reached.'))],
     ['firecrawl', 'no credits', sse(firecrawlError('Your credits ran out.'))],
     ['firecrawl', 'rate limit', sse(firecrawlError('Rate limit exceeded'))],
+    ['firecrawl', 'rate limit reached', sse(firecrawlError('You have reached your limit: rate limit reached.'))],
+    ['firecrawl', 'too many requests', sse(firecrawlError('Too many requests, slow down.'))],
+    ['firecrawl', 'out of credits', sse(firecrawlError('You are out of credits.'))],
+    ['firecrawl', 'insufficient credits', sse(firecrawlError('Insufficient credits to perform this request.'))],
+    ['firecrawl', 'a JSON-RPC error', sse({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'Rate limit exceeded' } })],
+    ['parallel', 'a JSON-RPC error', json({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'Rate limit exceeded' } })],
+    ['parallel', 'its own error result', json({ jsonrpc: '2.0', id: 1, result: { isError: true, content: [{ type: 'text', text: 'Rate limit exceeded' }] } })],
   ])('%s is limited: %s', async (id, _what, response) => {
     await expect(failure(id, response)).resolves.toEqual({ why: 'refused for too many requests', limited: true });
   });
 
-  test('the words of a limit inside the address are not a limit', async () => {
-    const url = 'https://credits.a.org/rate-limit';
-    const fetchFn = serves(sse(firecrawlError(`could not load ${url} from credits.a.org`)));
-    await expect(READERS.firecrawl.read(url, { fetchFn })).rejects.toMatchObject({ why: 'could not read the page' });
+  test.each([['parallel', 'the key was refused'], ['firecrawl', 'the key was refused']])('%s: 403 with a key and without', async (id, why) => {
+    await expect(read(id, json({}, 403), { key: 'made-up' })).rejects.toMatchObject({ why });
+    await expect(read(id, json({}, 403))).rejects.toMatchObject({ why: 'the service answered 403' });
   });
 
   test('an answer over 10 MB is not read to its end', async () => {

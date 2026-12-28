@@ -6,10 +6,18 @@
 
 const { BlockList, isIP } = require('node:net');
 const dns = require('node:dns/promises');
-const { IGNORED_HOST, cleaned, masked } = require('../utils/leg-sources');
+const { IGNORED_HOST, masked } = require('../utils/leg-sources');
 
 const PRIVATE = 'the address is private or local';
 const LOOKUP_MS = 5000;
+const DECODINGS = 5;
+
+// Wider than the masking of a stored address: there a miss stays on this machine, here it cannot be taken back.
+const NAME_HOLDS = /token|secret|passw|pwd|passphrase|signature|credential|jwt|session|(?:api|access|private)[-_]?key|auth(?!or(?!i[sz]))/i;
+const NAME_IS = /^(?:key|sig|sid|pass|pin|otp)$/i;
+// A name and its equals sign, when a value follows.
+const PARAM_NAME = /[?&;#]([^?&;#=]*)=(?=[^&;#])/g;
+const USER_IN_ADDRESS = /https?:[/\\]+[^/\\?#&]*@/i;
 
 // IPv4: private, loopback, link-local, carrier-grade NAT, documentation, benchmarking, multicast and reserved.
 const V4 = new BlockList();
@@ -36,17 +44,47 @@ function isPublic(address) {
   return V6_GLOBAL.check(v6, 'ipv6') && !V6_SPECIAL.check(v6, 'ipv6');
 }
 
+/** Is the name, or its last word (`user[key]`, `userKey`, `x-sig`), one that says its value is secret? */
+function secretName(name) {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^A-Za-z0-9]+/).filter(w => w && !/^\d+$/.test(w));
+  return NAME_HOLDS.test(name) || NAME_IS.test(words.pop() ?? '');
+}
+
 /**
+ * Does the address hold a secret as written, or after any number of decodings? Still changing after DECODINGS counts as one.
+ * Only ASCII escapes are read: the names are ASCII, and no escape can then make the reading fail.
+ */
+function holdsSecret(address) {
+  let form = address;
+  for (let decoded = 0; ; decoded += 1) {
+    if (masked(form) !== form || USER_IN_ADDRESS.test(form) || [...form.matchAll(PARAM_NAME)].some(m => secretName(m[1]))) { return true; }
+    const next = form.replace(/%([0-7][0-9a-f])/gi, (_m, hex) => String.fromCharCode(parseInt(hex, 16)));
+    if (next === form) { return false; }
+    // Named mutant "DEEPESTSENT": `return false;`; reddens tests/page-reader/address-guard.test.js "an address still changing after 5 decodings is not sent".
+    if (decoded === DECODINGS) { return true; }
+    form = next;
+  }
+}
+
+/** The address as it is sent: as `new URL` reads it, without what follows #, which no browser sends even to the site itself. */
+function sendable(url) {
+  const u = new URL(url);
+  u.hash = '';
+  return u;
+}
+
+/**
+ * Judges `sendable(url)`, which is what may be sent: never the string given.
  * @param {string} url
  * @param {{lookup?: Function}} [deps] as dns.promises.lookup
  * @returns {Promise<string|null>} why it may not be sent, in words that hold nothing of the address; null when it may
  */
 async function refusalFor(url, { lookup = dns.lookup } = {}) {
   let u;
-  try { u = new URL(url); } catch { u = null; }
+  try { u = sendable(url); } catch { u = null; }
   if (!u || !/^https?:\/\//i.test(url)) { return 'only http and https addresses are sent'; }
-  if (cleaned(url) !== url || masked(url) !== url) { return 'the address holds a password or an access token'; }
-  const host = u.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (u.username || u.password || holdsSecret(u.href)) { return 'the address holds a password or an access token'; }
+  const host = u.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   if (isIP(host)) { return isPublic(host) ? null : PRIVATE; }
   if (!host.includes('.') || IGNORED_HOST.test(host)) { return PRIVATE; }
   let found;
@@ -65,4 +103,4 @@ async function refusalFor(url, { lookup = dns.lookup } = {}) {
   return found.every(entry => isPublic(entry.address)) ? null : PRIVATE;
 }
 
-module.exports = { refusalFor };
+module.exports = { refusalFor, sendable };

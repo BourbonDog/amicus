@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const { refusalFor } = require('./address-guard');
+const { refusalFor, sendable } = require('./address-guard');
 const { READERS, orderFor } = require('./readers');
 
 const TIMEOUT_MS = 20000;
@@ -21,9 +21,10 @@ const MIN_CHARS = 200;
  */
 async function readOutside(url, { pdf = false, setting, env = process.env, signal, fetchFn, lookup, minChars = MIN_CHARS } = {}) {
   try {
+    if (signal?.aborted) { return { problem: 'the call was stopped' }; }
     const refusal = await refusalFor(url, { lookup });
     if (refusal) { return { problem: refusal }; }
-    const address = new URL(url).href; // as the guard read it
+    const address = sendable(url).href; // as the guard read it
     const problems = [];
     const limited = [];
     for (const id of orderFor(setting, pdf)) {
