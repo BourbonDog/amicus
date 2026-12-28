@@ -83,7 +83,7 @@ test('from the engine\'s messages to the judges, the chair, run.json and both re
 test('a rescued page: in the record, both reports, and one note', async () => {
   const errs = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   const rescued = [{ id: 'prt_r', type: 'tool', callID: 'r', ...opened('https://blocked.org/a', { title: 'https://blocked.org/a (text/markdown)',
-    metadata: { truncated: false, readBy: 'firecrawl', why: 'the page answered 403' } }) }];
+    metadata: { truncated: false, readBy: 'firecrawl' } }) }];
   const script = { ...happyScript(), 'abc123-s1': (opts) => okWave(opts.models.map(m => ({ ...mkLeg(m, review(m)), ...riderOf(review(m), rescued) }))),
     'abc123-ch1': () => okWave([mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged')]) };
   const runDir = path.join(tmp, 'rescued');

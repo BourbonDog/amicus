@@ -140,7 +140,7 @@ async function listenHere(handler) {
  * The hooks for one engine plugin.
  * @param {{env?: object, fetchFn?: Function, readOutside?: Function, refusalFor?: Function, listen?: Function}} [deps]
  * @returns {Promise<{'tool.execute.before': Function, 'tool.execute.after': Function}>} the after hook leaves on the call's metadata:
- *   `readBy` ('webfetch' or the reader), `why` a reader was needed, `readerProblem`, `readerLimited`
+ *   `readBy` ('webfetch' or the reader) and `readerLimited` (the readers that refused for too many requests)
  */
 async function createHooks({ env = process.env, fetchFn = fetch, readOutside = require('./read-page').readOutside,
   refusalFor = require('./address-guard').refusalFor, listen = listenHere } = {}) {
@@ -155,7 +155,7 @@ async function createHooks({ env = process.env, fetchFn = fetch, readOutside = r
     response.end(page?.body);
   };
 
-  /** A reader's text for a page, else `refused` (it may not be sent), `full` (the seat had its share) or `problem`. */
+  /** A reader's text for a page, else `refused` (it may not be sent) or `problem`. */
   async function rescue(sessionID, { url, final }, options) {
     // Named mutant "FINALUNCHECKED": drop the second look; reddens tests/page-reader/hooks.test.js "to a private host that answers 404: not sent".
     const refused = await refusalFor(url) || (final !== url && await refusalFor(final));
@@ -163,7 +163,7 @@ async function createHooks({ env = process.env, fetchFn = fetch, readOutside = r
     // No await between the look and the count, or calls made at once would pass the limit.
     // Named mutant "LIMITLATE": count after readOutside; reddens tests/page-reader/hooks.test.js "also when it asks for nine at once; another seat has its own".
     const count = used.get(sessionID) || 0;
-    if (count >= MAX_RESCUES) { return { full: true, problem: LIMIT_REACHED }; }
+    if (count >= MAX_RESCUES) { return { problem: LIMIT_REACHED }; }
     used.set(sessionID, count + 1);
     const answer = await readOutside(url, { ...options, setting: env.AMICUS_PAGE_READER, env });
     if (answer.cut) { answer.text += `\n\n[Only the first ${answer.pages.read} of ${answer.pages.total} pages of this PDF were read.]`; }
@@ -196,15 +196,13 @@ async function createHooks({ env = process.env, fetchFn = fetch, readOutside = r
   /** A page that opened with almost no text: the reader's, when that is longer. */
   async function improve(sessionID, page, result) {
     const answer = await rescue(sessionID, page, { minChars: 0 });
-    if (answer.full) { return; }
     if (answer.limited) { result.metadata.readerLimited = answer.limited; }
-    if (answer.text === undefined) { result.metadata.readerProblem = answer.refused || answer.problem; return; }
-    if (answer.text.length <= result.output.trim().length) { return; }
+    if (answer.text === undefined || answer.text.length <= result.output.trim().length) { return; }
     // Named mutant "LONGTEXTWHOLE": `false` for the test; reddens tests/page-reader/hooks.test.js "a very long text from the reader is cut".
     const long = answer.text.length > MAX_TEXT;
     result.output = long ? `${answer.text.slice(0, MAX_TEXT).toWellFormed()}\n\n[Only the first ${MAX_TEXT} characters of this page were kept.]` : answer.text;
     result.title = `${page.url} (text/markdown)`;
-    Object.assign(result.metadata, { readBy: answer.by, why: 'The page had almost no text', ...(long && { truncated: true }) });
+    Object.assign(result.metadata, { readBy: answer.by, ...(long && { truncated: true }) });
   }
 
   return {
@@ -223,7 +221,7 @@ async function createHooks({ env = process.env, fetchFn = fetch, readOutside = r
       try {
         // Named mutant "COPYSHOWN": drop this loop; reddens tests/page-reader/hooks.test.js "the copy's address is in neither the title nor the text, whatever the real one holds".
         for (const field of ['title', 'output']) { result[field] = result[field].replaceAll(copy, () => page.url); }
-        result.metadata = { ...result.metadata, readBy: page.by, ...(page.why && { why: page.why }), ...(page.limited && { readerLimited: page.limited }) };
+        result.metadata = { ...result.metadata, readBy: page.by, ...(page.limited && { readerLimited: page.limited }) };
         const thin = !result.attachments?.length && !result.metadata.truncated && result.output.trim().length < THIN;
         if (thin && mayBeThin(page)) { await improve(call.sessionID, page, result); }
       } catch { /* the page as webfetch read it */ }

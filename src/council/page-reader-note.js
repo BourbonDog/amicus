@@ -21,31 +21,34 @@ const refusalsOf = (rows, id) => rows.reduce((n, row) => n + (row.readerLimited?
  */
 function pageReaderNote(o, env = process.env) {
   const rows = (o.sources || []).filter(Boolean);
-  const opened = rows.flatMap(row => row.pages).filter(p => p.status === 'opened');
+  const pages = rows.flatMap(row => row.pages);
+  const opened = pages.filter(p => p.status === 'opened');
   const read = READERS.map(id => [id, opened.filter(p => p.by === id).length]).filter(([, n]) => n);
   const limited = READERS.map(id => [id, refusalsOf(rows, id)]).filter(([, n]) => n);
   if (!read.length && !limited.length) {
-    // The plugin marks every page it sees, so no mark on any means it never ran; some without one says nothing.
+    // The plugin marks every page it sees but one behind a sign-in, so no mark on any means it never ran; some without one says nothing.
     // Named mutant "NOTLOADEDONEPAGE": `every` for `some`; reddens tests/council/page-reader-note.test.js "pages opened and not one marked: ...".
-    if (!webSearchRecord(o).pageReader || !opened.length || opened.some(p => p.by)) { return null; }
+    // Named mutant "NOTLOADEDOPENEDONLY": `opened` for `seen`; reddens tests/council/page-reader-note.test.js "every page failed and none shows that the reader was asked: it did not run".
+    const seen = pages.filter(p => ![401, 407].includes(p.code));
+    if (!webSearchRecord(o).pageReader || !seen.length || seen.some(p => p.by || p.tried)) { return null; }
     return { kind: 'info', channel: 'page-reader-not-loaded',
       what: 'The page reader did not run',
-      why: 'the engine started without amicus\'s page reader plugin. Known causes: an OpenCode config folder is not prepared (see "Engine prepared" in `amicus doctor`), or OPENCODE_PURE is set, which turns plugins off',
+      why: 'the engine did not load amicus\'s page reader plugin, or it could not start. Known causes: an OpenCode config folder is not prepared (see "Engine prepared" in `amicus doctor`), or OPENCODE_PURE is set, which turns plugins off',
       effect: 'Pages that failed or came back empty were not read another way' };
   }
 
-  const pages = read.reduce((n, [, count]) => n + count, 0);
+  const readPages = read.reduce((n, [, count]) => n + count, 0);
   const what = [
-    ...(pages ? [`${plural(pages, 'page was', 'pages were')} read through an outside page reader (${read.map(([id, n]) => `${NAMES[id]} ${n}`).join(', ')})`] : []),
+    ...(readPages ? [`${plural(readPages, 'page was', 'pages were')} read through an outside page reader (${read.map(([id, n]) => `${NAMES[id]} ${n}`).join(', ')})`] : []),
     ...limited.map(([id, n]) => `${NAMES[id]} refused ${plural(n, 'page reader call', 'page reader calls')} for too many requests`),
   ].join('; ');
   const keys = limited.map(([id]) => [id, keyState(id, env)]);
   const why = keys.map(([id, { hasKey }]) => (hasKey ? `the ${NAMES[id]} account your key belongs to reached its limit`
     : `${NAMES[id]} takes only so many without a key, and a ${NAMES[id]} key of your own raises the limit`)).join('; ');
   const remedy = keys.filter(([, { hasKey, held }]) => !hasKey && !held).map(([id]) => howToAdd(id)).join('; ');
-  const effect = [pages && 'The seats got the reader\'s text', limited.length && 'some pages may not have been read'].filter(Boolean).join('; ');
+  const effect = [readPages && 'The seats got the reader\'s text', limited.length && 'some pages may not have been read'].filter(Boolean).join('; ');
   return { kind: 'info', channel: 'page-reader', what,
-    why: why || `${pages === 1 ? 'it' : 'they'} failed, came back nearly empty or ${pages === 1 ? 'is a PDF' : 'are PDFs'}`,
+    why: why || `${readPages === 1 ? 'it' : 'they'} failed, came back nearly empty or ${readPages === 1 ? 'is a PDF' : 'are PDFs'}`,
     effect: effect[0].toUpperCase() + effect.slice(1),
     ...(remedy && { remedy }),
     data: { ...(read.length && { read: Object.fromEntries(read) }), ...(limited.length && { limited: Object.fromEntries(limited) }) } };

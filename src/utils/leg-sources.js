@@ -139,7 +139,7 @@ function keysIn(text) {
  * What one finished tool part returned. The engine gives the address that was asked for, never where a redirect ended.
  * @param {object} part `{tool, state}` as the engine sends it
  * @returns {?{status: 'opened'|'failed', limited?: true, url?: string, chars?: number, truncated?: true, type?: string, code?: number,
- *   by?: string, readerLimited?: string[], addresses: string[]}} null when unfinished. `addresses`: keys of the addresses in its output, and of one inside the address opened.
+ *   by?: string, tried?: true, readerLimited?: string[], addresses: string[]}} null when unfinished. `addresses`: keys of the addresses in its output, and of one inside the address opened.
  *   `limited`: a search refused for too many requests. The rest is for webfetch.
  */
 function callOutcome(part) {

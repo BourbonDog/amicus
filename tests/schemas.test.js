@@ -302,6 +302,9 @@ describe('published result-family schemas validate real builder output (v4.0 §7
       const doc = { seat: 's', searches: { ok: 0, failed: 0 }, pages: [{ url: 'https://a.org/x', status: 'opened', by: 'firecrawl' }], cited: [], readerLimited: { parallel: 1 } };
       expectValid(validate, doc);
       expect(validate({ ...doc, pages: [{ ...doc.pages[0], by: 'tavily' }] })).toBe(false);
+      const failed = { url: 'https://a.org/x', status: 'failed', code: 404, tried: true };
+      expectValid(validate, { ...doc, pages: [failed] });
+      expect(validate({ ...doc, pages: [{ ...failed, tried: false }] })).toBe(false);
       for (const readerLimited of [{ parallel: 0 }, { tavily: 1 }, {}]) { expect(validate({ ...doc, readerLimited })).toBe(false); }
     }
   });

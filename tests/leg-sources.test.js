@@ -478,10 +478,17 @@ describe('the page reader\'s marks', () => {
       refused('https://a.org/2', BOTH), refused('https://a.org/3', 'Parallel: refused for too many requests; Firecrawl: refused for too many requests'));
     expect(summarizeSources({ toolCalls, text: '' }).readerLimited).toEqual({ parallel: 1, firecrawl: 3 });
   });
-  // The plugin's `why` can hold the whole address, secrets and all.
-  test('metadata.why is never carried', () => {
-    const toolCalls = calls(read('https://a.org/x', 'parallel', { why: 'refused https://a.org/x?token=sup3rs3cret' }));
-    expect(JSON.stringify([toolCalls, summarizeSources({ toolCalls, text: '' })])).not.toContain('sup3rs3cret');
+  // An opened page says it with `by`. A failed one has no metadata, only the words after the engine's own.
+  test('a failed page the reader was asked for, or refused to send: tried, on the call and on its page row', () => {
+    const unsent = failedPage('https://a.org/x', 'Transport error (GET https://a.org/x); not sent to a page reader: the address is private or local');
+    for (const part of [refused('https://a.org/x', BOTH), unsent]) {
+      expect(callOutcome(part).tried).toBe(true);
+      expect(summarizeSources({ toolCalls: calls(part), text: '' }).pages[0]).toMatchObject({ status: 'failed', tried: true });
+    }
+    for (const part of [notFound('https://a.org/x'), read('https://a.org/x', 'parallel')]) {
+      expect(callOutcome(part)).not.toHaveProperty('tried');
+      expect(summarizeSources({ toolCalls: calls(part), text: '' }).pages[0]).not.toHaveProperty('tried');
+    }
   });
   test('the words in the engine\'s part of an error are not a refusal', () => {
     const part = failedPage('https://a.org/x', 'Firecrawl: refused for too many requests');
@@ -501,5 +508,9 @@ describe('the page reader\'s marks', () => {
     for (const by of ['tavily', 1, null]) {
       expect(sanitizeSources({ ...base, pages: [{ ...base.pages[0], by }] }).pages).toStrictEqual([{ url: 'https://a.org/x', status: 'opened' }]);
     }
+    const lost = { url: 'https://a.org/y', status: 'failed', code: 404 };
+    expect(sanitizeSources({ ...base, pages: [{ ...lost, tried: true }] }).pages).toStrictEqual([{ ...lost, tried: true }]);
+    for (const tried of [false, 'yes', 1, null]) { expect(sanitizeSources({ ...base, pages: [{ ...lost, tried }] }).pages).toStrictEqual([lost]); }
+    expect(sanitizeSources({ ...base, pages: [{ ...base.pages[0], tried: true }] }).pages).toStrictEqual(base.pages);
   });
 });

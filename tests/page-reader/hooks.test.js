@@ -104,10 +104,10 @@ describe('a page that fails', () => {
     ['a PDF', () => page(Buffer.from('\n%PDF-1.7 \xff\xfe', 'latin1'), { 'content-type': 'application/octet-stream' }), `The page is a PDF, which webfetch cannot read (GET ${PAGE})`],
   ];
 
-  test.each(FAILURES)('%s: the reader\'s text, with who read it and why', async (_name, site, why) => {
+  test.each(FAILURES)('%s: the reader\'s text, and who read it', async (_name, site) => {
     const t = await setup(site, { text: READ, by: 'firecrawl', limited: ['parallel'] });
     await expect(t.webfetch({ url: PAGE, timeout: 0.2 })).resolves.toEqual({
-      title: `${PAGE} (text/markdown)`, output: READ, metadata: { truncated: false, readBy: 'firecrawl', why, readerLimited: ['parallel'] } });
+      title: `${PAGE} (text/markdown)`, output: READ, metadata: { truncated: false, readBy: 'firecrawl', readerLimited: ['parallel'] } });
     expect(t.readOutside).toHaveBeenCalledTimes(1);
     expect(t.readOutside).toHaveBeenCalledWith(PAGE, { pdf: _name === 'a PDF', setting: 'auto', env });
   });
@@ -249,7 +249,7 @@ describe('a page with almost no text', () => {
   test('the reader\'s text when it is longer', async () => {
     const t = await setup(...thin('x'.repeat(199), { text: READ, by: 'parallel' }));
     await expect(t.webfetch({ url: PAGE })).resolves.toEqual({ title: `${PAGE} (text/markdown)`, output: READ,
-      metadata: { truncated: false, readBy: 'parallel', why: 'The page had almost no text' } });
+      metadata: { truncated: false, readBy: 'parallel' } });
     expect(t.readOutside).toHaveBeenCalledWith(PAGE, { minChars: 0, setting: 'auto', env });
   });
 
@@ -258,9 +258,9 @@ describe('a page with almost no text', () => {
     const run = async (answer, url = PAGE) => (await setup(...thin(own.output, answer))).webfetch({ url });
     await expect(run({ text: 'Lost', by: 'parallel', limited: ['firecrawl'] })).resolves.toEqual({ ...own, metadata: { truncated: false, readBy: 'webfetch', readerLimited: ['firecrawl'] } });
     await expect(run({ problem: 'Parallel: timed out', limited: ['firecrawl'] })).resolves.toEqual({ ...own,
-      metadata: { truncated: false, readBy: 'webfetch', readerProblem: 'Parallel: timed out', readerLimited: ['firecrawl'] } });
+      metadata: { truncated: false, readBy: 'webfetch', readerLimited: ['firecrawl'] } });
     await expect(run(undefined, 'http://10.0.0.1/x')).resolves.toMatchObject({ output: own.output,
-      metadata: { readBy: 'webfetch', readerProblem: 'the address is private or local' } });
+      metadata: { truncated: false, readBy: 'webfetch' } });
   });
 
   test.each([

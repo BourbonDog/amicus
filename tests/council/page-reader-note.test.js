@@ -62,14 +62,27 @@ test('a local provider named firecrawl: the setup window; one holding the variab
 });
 test('pages opened and not one marked: the page reader did not run', () => {
   expect(line(run(row([page()]), row([page(undefined, 'failed')])))).toBe('Note: The page reader did not run — '
-    + 'the engine started without amicus\'s page reader plugin. Known causes: an OpenCode config folder is not prepared '
+    + 'the engine did not load amicus\'s page reader plugin, or it could not start. Known causes: an OpenCode config folder is not prepared '
     + '(see "Engine prepared" in `amicus doctor`), or OPENCODE_PURE is set, which turns plugins off. '
     + 'Pages that failed or came back empty were not read another way.\n');
   expect(pageReaderNote(run(row([page()])), {}).channel).toBe('page-reader-not-loaded');
   expect(pageReaderNote(run(row([page(), page('webfetch')])), {})).toBeNull();
 });
-test('no note: nothing opened, no record, the reader off, seats without webfetch, --agent', () => {
-  for (const sources of [undefined, [], [null], [row([])], [row([page(undefined, 'failed')])]]) { expect(pageReaderNote({ ...run(), sources }, {})).toBeNull(); }
+// Issue 377, branch review M1: the case where the reader was needed most.
+// Named mutant "NOTLOADEDOPENEDONLY": count opened pages only; reddens this.
+test('every page failed and none shows that the reader was asked: it did not run', () => {
+  const lost = (more) => ({ url: 'https://a.org/x', status: 'failed', ...more });
+  for (const pages of [[lost()], [lost({ code: 404 })], [lost({ code: 401 }), lost({ code: 503 })]]) {
+    expect(pageReaderNote(run(row(pages)), {}).channel).toBe('page-reader-not-loaded');
+  }
+  // A page behind a sign-in is never sent, so it says nothing; one tried page says that the reader ran.
+  for (const pages of [[lost({ code: 401 })], [lost({ code: 407 })], [lost({ code: 404 }), lost({ code: 404, tried: true })], [lost({ code: 404 }), page('webfetch')]]) {
+    expect(pageReaderNote(run(row(pages)), {})).toBeNull();
+  }
+  expect(pageReaderNote({ ...run(row([lost({ code: 404 })])), webSearch: { service: 'parallel', pageReader: null } }, {})).toBeNull();
+});
+test('no note: no page asked for, no record, the reader off, seats without webfetch, --agent', () => {
+  for (const sources of [undefined, [], [null], [row([])]]) { expect(pageReaderNote({ ...run(), sources }, {})).toBeNull(); }
   const off = { sources: [row([page()])], seatTools: ['webfetch'] };
   expect(pageReaderNote({ ...off, webSearch: { service: 'parallel', pageReader: null } }, {})).toBeNull();
   expect(pageReaderNote({ ...off, agent: 'Build', seatTools: [], webSearch: null }, {})).toBeNull();

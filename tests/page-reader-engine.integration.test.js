@@ -41,13 +41,13 @@ test('a page that opens is what it is without the plugin: also an image, one the
 });
 
 test.each([
-  ['404', 'PARALLEL', { why: failed(404, '404') }],
-  ['403', 'FIRECRAWL', { why: failed(403, '403'), readerLimited: ['parallel'] }],
-  ['redir404', 'PARALLEL', { why: failed(404, 'redir404') }],
-  ['stalls', 'PARALLEL', { why: 'Request timed out' }],
-  ['thin', 'PARALLEL', { why: 'The page had almost no text' }],
-  ['broken', 'PARALLEL', { why: 'Decode error (200 GET SITE/broken)' }],
-  ['pdf', 'FIRECRAWL', { why: 'The page is a PDF, which webfetch cannot read (GET SITE/pdf)' }],
+  ['404', 'PARALLEL'],
+  ['403', 'FIRECRAWL', { readerLimited: ['parallel'] }],
+  ['redir404', 'PARALLEL'],
+  ['stalls', 'PARALLEL'],
+  ['thin', 'PARALLEL'],
+  ['broken', 'PARALLEL'],
+  ['pdf', 'FIRECRAWL'],
 ])('%s reaches the model as the reader\'s text, from %s', (name, by, metadata) => {
   const row = got.reader.rows[name];
   expect(row).toMatchObject({ status: 'completed', url: `SITE/${name}`, title: `SITE/${name} (text/markdown)` });
@@ -63,6 +63,7 @@ test.each([
 ])('%s: the engine\'s error, and what the reader adds', (name, code, more) => {
   const message = `${failed(code, name)}${more}`;
   expect(got.reader.rows[name]).toMatchObject({ status: 'error', model: message, error: message, outcome: { status: 'failed', url: `SITE/${name}`, code } });
+  expect(got.reader.rows[name].outcome.tried).toBe(more ? true : undefined);
 });
 
 test('the shipped plugin is loaded beside the user\'s own, and its guard works inside the engine', () => {

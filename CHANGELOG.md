@@ -21,9 +21,9 @@ A page that a council seat cannot read now goes to an outside page reader, so th
   Pages then use your Firecrawl credits; amicus does not count them, and `--max-cost` does not limit them. See
   [docs/configuration.md](./docs/configuration.md#a-firecrawl-key). (#377)
 - **The report says which service read a page,** for example "read through Firecrawl". One `Note:` per run says how many
-  pages each service read and how often one refused because there were too many requests, or that the page reader did not
-  run. The exit code does not change. `run.json` records the setting as `pageReader`, and `sources` gains `by` and
-  `readerLimited`. (#377)
+  pages each service read for the seats that answered, and how often one refused because there were too many requests, or
+  that the page reader did not run. The exit code does not change. `run.json` records the setting as `pageReader`, and
+  `sources` gains `by`, `tried` and `readerLimited`. (#377)
 - **`amicus doctor` has a "Page reader" row:** the services in use, whether each has a key, or why it is off. (#377)
 
 ### Changed

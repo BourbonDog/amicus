@@ -34,7 +34,8 @@ function cleaned(url) {
 /**
  * The page reader's marks on one finished `webfetch`: on `metadata` when the page came through, in the error's text when not.
  * @param {object} state the part's state
- * @returns {{errorText: string, by?: string, readerLimited?: string[]}} `errorText`: the engine's own words, '' without an error
+ * @returns {{errorText: string, by?: string, tried?: true, readerLimited?: string[]}} `errorText`: the engine's own words, '' without
+ *   an error; `tried`: the page failed, and the reader was asked for it or refused to send it
  */
 function readerMarks(state) {
   // Named mutant "READERCODEFROMREADER": `[String(state.error ?? '')]`; reddens tests/leg-sources.test.js "a failed page's code is the engine's, never the reader's".
@@ -43,12 +44,12 @@ function readerMarks(state) {
   const refused = Array.isArray(meta.readerLimited) ? meta.readerLimited
     : [...words.join('; ').matchAll(REFUSED)].map(m => m[1].toLowerCase());
   const limited = READERS.filter(id => refused.includes(id));
-  return { errorText, ...(READ_BY.includes(meta.readBy) && { by: meta.readBy }), ...(limited.length && { readerLimited: limited }) };
+  return { errorText, ...(READ_BY.includes(meta.readBy) && { by: meta.readBy }), ...(words.length && { tried: true }), ...(limited.length && { readerLimited: limited }) };
 }
 
 /** A page's own fields, in one order, without the rest of the object. */
-function pageOf({ url, status, chars, truncated, type, code, by }) {
-  if (status === 'failed') { return { url, status, ...(code !== undefined && { code }) }; }
+function pageOf({ url, status, chars, truncated, type, code, by, tried }) {
+  if (status === 'failed') { return { url, status, ...(code !== undefined && { code }), ...(tried === true && { tried }) }; }
   return { url, status, ...(truncated ? { truncated: true } : chars !== undefined && { chars }), ...(type !== undefined && { type }),
     ...(READ_BY.includes(by) && { by }) };
 }
