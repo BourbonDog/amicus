@@ -1057,7 +1057,7 @@ evals/
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
 | `utils/live-probes.js` | The single gate on outbound AUTHENTICATED network probes made by diagnostics | `enableLiveProbes()`, `liveProbesAllowed()`, `_resetLiveProbes()` |
 | `utils/local-probe.js` |  | `probeLocalProvider()`, `listLocalModels()` |
-| `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `abandonedKeyLines()`, `validateProviderEntry()` |
+| `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `abandonedKeyLines()`, `sharedKeyHolder()` |
 | `utils/logger.js` | Structured Logger Module | `logger`, `LOG_LEVELS` |
 | `utils/machine-token.js` | This machine's token: a random id (128 bits, hex) amicus creates once per machine and user, so a process | `TOKEN_FILE`, `STALE_MS`, `tokenDir()`, `machineToken()` |
 | `utils/mcp-discovery.js` | MCP Discovery - Discovers MCP servers from parent LLM configuration | `discoverParentMcps()`, `discoverClaudeCodeMcps()`, `discoverCoworkMcps()`, `hasAmicusRegistration()`, `readAmicusMcpConfig()` |

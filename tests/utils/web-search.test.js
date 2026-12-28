@@ -195,6 +195,15 @@ describe('a local provider keeps its key in the variable of a search service (is
     const vars = held({ one: { apiKeyEnv: 'PARALLEL_API_KEY' }, two: { apiKeyEnv: 'parallel_api_key' } }, { PARALLEL_API_KEY: 'fake-one', parallel_api_key: 'fake-two' });
     expect(vars).toEqual({ PARALLEL_API_KEY: undefined, [engineKeyName('PARALLEL_API_KEY')]: 'fake-one', [engineKeyName('parallel_api_key')]: 'fake-two' });
   });
+
+  // Council round 2 on PR 387, A2 and C1: `amicus provider add amicus-engine-parallel` derives exactly this name.
+  it('a provider\'s own variable that starts like ours keeps its own key too', () => {
+    const own = require('../../src/utils/local-providers').deriveKeyEnv('amicus-engine-parallel');
+    expect(own).toBe(engineKeyName('PARALLEL_API_KEY'));
+    const vars = held({ lab: { apiKeyEnv: 'PARALLEL_API_KEY' }, other: { apiKeyEnv: own } }, { PARALLEL_API_KEY: 'fake-lab', [own]: 'fake-other' });
+    expect([vars[engineKeyName('PARALLEL_API_KEY')], vars[engineKeyName(own)]]).toEqual(['fake-lab', 'fake-other']);
+    expect(engineKeyName(own)).not.toBe(engineKeyName('PARALLEL_API_KEY'));
+  });
 });
 
 describe('agentsMaySearch', () => {

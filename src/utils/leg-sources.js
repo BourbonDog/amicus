@@ -32,7 +32,8 @@ const QUERY_ESCAPES = /%(?=23|25|26|2B)/gi;
 // Only `error (<code>):` was measured on the engine (1.19.6, with 401).
 // Named mutant "EXAERRORANYWHERE": drop the `^`; reddens tests/leg-sources.test.js "a good result that quotes "web_search_exa error: timed out" further on is a good search".
 const EXA_ERROR = /^(?:web_search_exa error(?: \(|:)|You've hit Exa's free MCP rate limit\.)/;
-// A search refused for too many requests (issue 377): the engine's own error (measured with 401 too), or Exa's text, which names no code when there is no key.
+// A search refused for too many requests (issue 377): the engine's own error (measured on 1.19.6 with a local stand-in answering 429), or Exa's text, which names no code when there is no key.
+// Not seen: a refusal sent as an ordinary result. The engine drops the result's `isError` (measured), so it counts as a good search.
 // Named mutant "LIMITEDANYWHERE": `/429/`; reddens tests/leg-sources.test.js "429 elsewhere in an error is not one".
 const TOO_MANY = /^(?:StatusCode: non 2xx status code \(429 POST https?:\/\/|web_search_exa error \(429\):|You've hit Exa's free MCP rate limit\.)/;
 

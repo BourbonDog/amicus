@@ -10,7 +10,7 @@
 'use strict';
 
 const {
-  PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, abandonedKeyLines, getLocalProviders,
+  PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, abandonedKeyLines, sharedKeyHolder, getLocalProviders,
 } = require('./utils/local-providers');
 const { serviceOfVar, keyLinesOf } = require('./utils/web-search');
 const { releasedKeyNotes } = require('./utils/service-key-status');
@@ -178,15 +178,12 @@ function doRemove(id, args, d) {
   // above is gone -- isLocalProvider/getLocalProviders derive local-id status from
   // config.providers on every call. Remove the bearer ourselves instead, UNLESS a
   // sibling id still shares this apiKeyEnv via --bearer-env, in which case deleting
-  // the line would break that sibling. Iterate remaining OWN keys only (trap #6).
+  // the line would break that sibling.
   let bearerRemoved = false;
   let sharedWith = null;
   let notes = [];
   if (entry.apiKeyEnv) {
-    sharedWith = Object.keys(providers).find((otherId) => {
-      const other = providers[otherId];
-      return other && keyLinesOf(other.apiKeyEnv).some((name) => keyLinesOf(entry.apiKeyEnv).includes(name));
-    }) || null;
+    sharedWith = sharedKeyHolder(providers, id, entry.apiKeyEnv);
     if (!sharedWith) {
       notes = releasedKeyNotes(entry.apiKeyEnv);
       for (const name of keyLinesOf(entry.apiKeyEnv)) { d.removeApiKey(name); }

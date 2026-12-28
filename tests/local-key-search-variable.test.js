@@ -211,3 +211,18 @@ test('key --remove: a second provider that spells the variable another way keeps
   expect(envFile()).toBe(`${VAR}=fake-one\n`);
   expect(providers().two.apiKeyEnv).toBeUndefined();
 });
+
+// Council round 2 on PR 387, A6 and B3.
+test('key --remove: two providers with one variable: the key stays until the last one lets go, and amicus says for whom', async () => {
+  setUp({ one: { ...LAB, apiKeyEnv: 'LAB_API_KEY' }, two: { ...LAB, apiKeyEnv: 'LAB_API_KEY' } }, 'LAB_API_KEY=fake-shared\n');
+  nextProcess();
+  await amicusKeyRemove('one');
+  expect(envFile()).toBe('LAB_API_KEY=fake-shared\n');
+  expect(process.env.LAB_API_KEY).toBe('fake-shared');
+  expect([providers().one.apiKeyEnv, providers().two.apiKeyEnv]).toEqual([undefined, 'LAB_API_KEY']);
+  expect(said.join('')).toContain("Removed bearer for 'one'. Kept 'LAB_API_KEY' in .env — still used by provider 'two'.");
+  said = [];
+  await amicusKeyRemove('two');
+  expect(envFile()).toBe('');
+  expect(said.join('')).toContain("Removed bearer for 'two'.\n");
+});

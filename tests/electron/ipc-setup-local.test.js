@@ -207,3 +207,29 @@ describe('ipc-setup: local save handler', () => {
     expect(cfg.providers.constructor.baseURL).toBe('http://127.0.0.1:8000/v1');
   });
 });
+
+// Council round 2 on PR 387, A1. The window never runs the loader, so it names the variables itself.
+test('a local provider\'s key is masked in this window\'s log: one that was there at the start, and one just saved', async () => {
+  const fs = require('fs'); const os = require('os'); const path = require('path');
+  jest.resetModules();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ipc-local-mask-'));
+  const before = process.env;
+  process.env = { ...before, AMICUS_CONFIG_DIR: dir, AMICUS_ENV_DIR: dir, OLDLAB_API_KEY: 'letters-only-old-token' };
+  delete process.env.NEWLAB_API_KEY;
+  const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const entry = { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1' };
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ providers: { oldlab: { ...entry, apiKeyEnv: 'OLDLAB_API_KEY' } } }));
+    const handlers = {};
+    require('../../electron/ipc-setup-local').registerLocalProviderHandlers({ handle: (ch, fn) => { handlers[ch] = fn; } });
+    const saved = await handlers['setup:save-local-provider']({}, { id: 'newlab', baseURL: entry.baseURL, bearer: 'letters-only-new-token' });
+    expect(saved).toMatchObject({ ok: true, bearer: true });
+    require('../../src/utils/logger').logger.error('refused letters-only-old-token and letters-only-new-token');
+    expect(JSON.parse(errors.mock.calls.at(-1)[0]).msg).toBe('refused <redacted> and <redacted>');
+  } finally {
+    errors.mockRestore();
+    process.env = before;
+    jest.resetModules();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -72,6 +72,8 @@ All notable changes to Amicus are documented here. Format follows
   its place or form gives it away; a key amicus does not hold and whose form it does not know; and, in a session's saved
   log (`conversation.jsonl`), the addresses and tool inputs a model wrote and its own words. (#377)
 - **A local provider named `parallel` or `exa` no longer has its key sent to that search service.** (#377)
+- **`amicus key <id> --remove` no longer deletes a key that another local provider uses too.** When two providers read their
+  key from the same variable, it stays for the other one, and amicus says so. (#377)
 - **The test of an API key always ends within 10 seconds,** also when the answer comes in slowly. A key that could not be
   tested in that time is reported as not tested. (#377)
 

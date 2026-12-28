@@ -47,6 +47,13 @@ function isPlaintextRemoteBearer(baseURL) {
  *   ipc-setup.js's handlers are registered on.
  */
 function registerLocalProviderHandlers(ipcMain) {
+  // This process inherits the keys the CLI loaded and never runs the loader, which is what names them to the redactor.
+  // Named mutant "WINDOWKEYUNNAMED": drop either holdKeyName here; reddens tests/electron/ipc-setup-local.test.js "... masked in this window's log ...".
+  const { holdKeyName } = require('../src/utils/redact-provider-error');
+  for (const { apiKeyEnv } of Object.values(require('../src/utils/local-providers').getLocalProviders())) {
+    if (apiKeyEnv) { holdKeyName(apiKeyEnv); }
+  }
+
   // Probe handler (Test connection button): gated through validateProviderEntry
   // first so an invalid-input vs. unreachable-server distinction never depends on
   // the network layer.
@@ -82,6 +89,7 @@ function registerLocalProviderHandlers(ipcMain) {
       // Bearer: value -> .env under the derived env var; config carries the NAME only.
       if (entry.bearer) {
         const envVar = deriveKeyEnv(id);
+        holdKeyName(envVar);
         const { saveRawEnv } = require('../src/utils/api-key-store');
         const saved = saveRawEnv(envVar, entry.bearer);
         if (!saved.success) { return { ok: false, error: saved.error }; }

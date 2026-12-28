@@ -57,6 +57,16 @@ function abandonedKeyLines(providers, id, nextEnv) {
   return keyHolder(Object.fromEntries(entries.filter(([other]) => other !== id)), service) ? [] : keyLinesOf(old.apiKeyEnv);
 }
 
+/**
+ * Another provider that reads its key from the same variable, so that the .env line must stay when `id` lets go of it.
+ * Named mutant "SIBLINGLOST": null always; reddens tests/local-key-search-variable.test.js "key --remove: ...".
+ * @param {object} [providers] the raw `config.providers` @param {string} id @param {string} envVar @returns {string|null}
+ */
+function sharedKeyHolder(providers, id, envVar) {
+  return Object.keys(providers || {}).find((other) => other !== id && providers[other] &&
+    keyLinesOf(providers[other].apiKeyEnv).some((name) => keyLinesOf(envVar).includes(name))) || null;
+}
+
 /** Absolute http:/https: only. @param {string} u @returns {boolean} */
 function isAllowedUrl(u) {
   try {
@@ -169,6 +179,6 @@ async function resolveLocalRouteInputs(descriptor, { validateModel, providers } 
 }
 
 module.exports = {
-  getLocalProviders, isLocalProvider, deriveKeyEnv, abandonedKeyLines, validateProviderEntry, resolveLocalRouteInputs,
+  getLocalProviders, isLocalProvider, deriveKeyEnv, abandonedKeyLines, sharedKeyHolder, validateProviderEntry, resolveLocalRouteInputs,
   PRESETS, RESERVED_IDS, VALID_FLAVORS, ID_RE,
 };

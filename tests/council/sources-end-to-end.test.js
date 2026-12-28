@@ -112,6 +112,16 @@ describe('searches refused for too many requests', () => {
     expect(read('chair-packet.md')).toContain('gemini: 2 searches (2 failed, 2 of them refused for too many requests)');
     expect(buildReport({ verdict: json('verdict.json') }, { format: 'md' })).toContain(printed()[0].trim());
   });
+  // Council round 2 on PR 387, C4. Named mutant "NOTEAFTERQUORUM": in run.js, record the sources after the quorum check.
+  test('too few reviews survive: the run ends with its error, and still says so', async () => {
+    const script = { 'abc123-s1': (opts) => okWave(opts.models.map((m, i) => (i ? mkLeg(m, '', 'error') : { ...mkLeg(m, review(m)), ...riderOf(review(m), refused(2)) })), 2, 'partial'), 'abc123-s1r1': () => okWave([]) };
+    const runDir = path.join(tmp, 'quorum');
+    const { exitCode, run: doc } = await runCouncil(baseOptions(tmp, { intent: 'task', runDir }), { launchers: scriptedLaunchers(script), appendRunFn: jest.fn(),
+      statsFn: () => [], installSignalAbortFn: () => () => {}, listEngineToolIdsFn: async () => ['webfetch', 'websearch'] });
+    expect([exitCode, doc.error.code]).toEqual([1, 'COUNCIL_QUORUM']);
+    expect(printed()).toEqual([expect.stringMatching(/^Note: 2 web searches were refused for too many requests/)]);
+    expect(doc.sources).toEqual([expect.objectContaining({ searches: { ok: 0, failed: 2, limited: 2 } })]);
+  });
   test('searches that failed for another reason: no note', async () => {
     const other = refused(1).map(p => ({ ...p, state: { ...p.state, error: 'Transport error (POST https://search.parallel.ai/mcp)' } }));
     const { exitCode, notes } = await run('other', () => other);
