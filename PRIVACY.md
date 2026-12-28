@@ -24,6 +24,9 @@ policy explains what happens to your data when you use it.
 - Council **task** runs with a hosted model can search the web by default, through **Parallel**.
   Search queries, which can quote your briefing or files a seat read, go to it. To turn it off, set
   `"webSearch": "off"` in `~/.config/amicus/config.json` (see "Web search" below).
+- When a web page a council seat opens fails, is nearly empty or is a PDF, the page's address goes to
+  **Parallel** or **Firecrawl**, which return its text. By default this is on wherever web search is. To
+  turn it off, set `"pageReader": "off"` in the same file (see "Page reader" below).
 
 ## Who operates Amicus
 
@@ -56,8 +59,8 @@ transmitted to the author.
 - **API keys** — the provider keys you supply are stored locally (for example in
   a `.env` file or your local config) and are used only to authenticate your
   requests to the providers you selected. They are never sent anywhere except
-  the corresponding provider's own API. A Parallel key for web search, if you save one, is
-  stored in the same place (see "Web search" below).
+  the corresponding provider's own API. A Parallel or Firecrawl key, if you save one, is
+  stored in the same place (see "Web search" and "Page reader" below).
 - **A temporary copy of your repository** — for a council review whose seats read
   a copy (by default, a review inside a git repository), the files they may read, kept in your system
   temporary folder with a small `amicus-tree-<id>.owner.json` file beside it,
@@ -102,7 +105,8 @@ run, what a judge writes with its votes, and the reason it gives for a re-vote i
 chair too, so anything it quotes from the reviews, the material or a file it opened can reach the
 chair's provider. A seat that also has
 `webfetch` or `websearch` (when the run opts in) can put what it read into a web address or a search
-query, which then reaches that web host or search provider. On a council run whose seats use the
+query, which then reaches that web host or search provider, and a web address can also reach a page
+reader (see "Page reader" below). On a council run whose seats use the
 web, the addresses each seat opened or cited are listed in the report, and can go to the providers
 of the judges and the chair, including what is in their query part (what follows `?`). In that
 summary, a value is masked when its parameter's name says it is a secret or a session id (`token`,
@@ -238,6 +242,51 @@ no search variable for them: the engine's own search variables and its `OPENCODE
 switch decide, and models on the engine's own `opencode` and `opencode-go` providers are offered
 search without any variable. The variables and other rules are in
 [docs/configuration.md § Web search](./docs/configuration.md#web-search-websearch).
+
+## Page reader
+
+Sometimes a page that a council seat opens with `webfetch` cannot be read: the site refuses or fails, the
+page comes back nearly empty, or it is a PDF. amicus then asks an outside service for the page's text and
+gives that to the seat.
+
+- **When it is on:** by default, wherever the web search setting is on, also when that setting is Exa. A
+  review run with `--tools webfetch` gets it too, even if its seats cannot search. It is off when web search
+  is off and, by default, for a council whose models are all local. The `pageReader` setting overrides
+  all of this. Only council seats that have `webfetch` use it: never the judges, the chair,
+  `amicus start`, `amicus fanout` or a run with `--agent`.
+- **Which pages:** one that gives an error, does not arrive in time, is over 5 MB, is a PDF, or has less
+  than 200 characters of text. A page that opens normally is not sent to anyone. Neither is a page that
+  asks for a sign-in (HTTP 401 or 407).
+- **To whom:** [Parallel](https://parallel.ai) (`search.parallel.ai`) and
+  [Firecrawl](https://www.firecrawl.dev) (`mcp.firecrawl.dev`). For a web page Parallel is asked first, for a
+  PDF Firecrawl. The other one is asked only when the first gives no usable text. You need no key or
+  account for either.
+- **What:** the page's address, without the part after `#`, and your key for that service if there is one.
+  The request goes from your machine to the service, which then fetches the page itself and can keep a
+  saved copy of it. Your briefing, your files, the model's name and a session id are not sent. But an
+  address can itself say something about your question, and the seat writes it, so it can carry what the
+  seat read.
+- **What is never sent:** an address that holds a user name or a password; one that holds a key whose form
+  amicus knows, or your own key for OpenRouter, Google, OpenAI, Anthropic, DeepSeek, Parallel, Exa or
+  Firecrawl; one with a parameter whose name says it is a secret or a session id (`token`, `api_key`,
+  `signature`, `sessionid` and the like); and one on your own machine or a private network, or whose host
+  name your machine cannot look up. This is also checked for the address a page redirects to.
+- **The limit of that check:** other secrets are recognized only by the name beside them. A secret in the path
+  itself, as in some private share links, or under a name like `code` or `ticket`, is still sent. So is a local provider's
+  key there, unless amicus knows its form.
+- **With your own key** (optional): a Parallel or Firecrawl key goes to its own service with each page, so
+  those pages are tied to that account and billed to it. This is also true of a `PARALLEL_API_KEY` or
+  `FIRECRAWL_API_KEY` that is already in your environment for other work. When amicus tests a Firecrawl
+  key, as it does when you save it, it asks Firecrawl (`api.firecrawl.dev`) for the account's credit balance
+  and sends no page.
+- **Their policies:** Parallel, <https://parallel.ai/privacy-policy>; Firecrawl,
+  <https://www.firecrawl.dev/privacy-policy>.
+- **To stop it:** set `"pageReader": "off"` in `~/.config/amicus/config.json`. `"webSearch": "off"` stops it
+  too, unless you have set `pageReader`. A run reads the setting once, when it starts: to stop it in a run
+  already going, abort the run (`amicus abort <run id>`).
+
+The setting, the keys and the limits are in
+[docs/configuration.md § Page reader](./docs/configuration.md#page-reader-pagereader).
 
 ## Update checks
 

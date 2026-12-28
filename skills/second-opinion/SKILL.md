@@ -245,7 +245,8 @@ measured on one repository on Windows on 2026-12-10, two runs with debate whose 
 to 25 minutes. Reply 'briefing only' to turn the copy off, or 'judges without the copy' to keep it
 for the seats only." If the run opts into
 `webfetch` or `websearch`, add: "a seat can also put what it read into a web address or a search
-query, which then reaches that web host or search provider." If the run has fallback on
+query, which then reaches that web host or search provider." If it opts into `webfetch`, also give the
+page reader sentences of the task-run disclosure below. If the run has fallback on
 (`--fallback`, or `fallbacks.enabled` in the user's amicus configuration), add: "a judge replaced
 after a rate-limit or overload failure may run on a provider no seat used, and it can open the copy
 too." If the user answers
@@ -266,7 +267,9 @@ turned it off (and not for an all-local council by default). Tell the user befor
 can search the web through Parallel (or Exa, if your settings pick it).
 Their search queries, which can quote your briefing or files they read, go to that service (to
 Parallel with a session id and the model's name). To turn it off, set `"webSearch": "off"` in
-`~/.config/amicus/config.json`." A review run has no search unless you pass `--tools websearch`.
+`~/.config/amicus/config.json`. When a page a seat opens fails, is nearly empty or is a PDF, its address goes to
+Parallel or Firecrawl, which return the text. To turn that off, set `"pageReader": "off"` in the same file." A
+review run has no search unless you pass `--tools websearch`.
 
 Then **wait for confirmation**. Never launch without it.
 

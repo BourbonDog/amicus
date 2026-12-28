@@ -564,6 +564,33 @@ service. A run with refused searches prints one `Note:` with the count, kept in 
 exit code. A [Parallel key](./configuration.md#a-parallel-key) raises the limit. What is sent, the off switch and the engine variables:
 [docs/configuration.md § Web search](./configuration.md#web-search-websearch).
 
+**Page reader.** When a page a seat opens with `webfetch` fails, has less than 200 characters of text or is a
+PDF, amicus asks an outside service, Parallel or Firecrawl, for its text. By default this is on wherever the web
+search setting is on, so also on a review run with `--tools webfetch`. What the seat gets:
+
+- The service's text, as the result of its `webfetch` call. When a PDF was cut at 30 pages, a last line says so.
+- When no service has the text, the ordinary error with the reason after it: `; page reader: …` or
+  `; not sent to a page reader: …`. A nearly empty page stays as it was, without a reason.
+- For a page that asks for a sign-in (HTTP 401 or 407), the ordinary error. Its address is not sent.
+- For a PDF that may not be sent, for example one at a private address, an error. With the page reader off, the
+  seat gets the PDF's raw data.
+
+A seat can ask for 8 pages. While the page reader is on, a page also has to arrive whole within the call's time
+limit (30 seconds unless the seat asks for another, at most 120), so one that stalls half-way ends in an error or
+goes to the page reader.
+
+`run.json` records `pageReader` (`auto`, `parallel` or `firecrawl`) when it is on and a seat has `webfetch`. The
+run prints one `Note:` at most about it, kept in `degrades[]` of `run.json` and `verdict.json`, kind `info`, so the
+exit code does not change:
+
+- channel `page-reader`: how many pages each service read, and how often one refused because there were too many
+  requests;
+- channel `page-reader-not-loaded`: seats opened pages, but the engine did not load the page reader. See
+  [docs/troubleshooting.md](./troubleshooting.md#a-page-could-not-be-read-or-the-page-reader-did-not-run).
+
+What is sent, the setting, the limits and the keys:
+[docs/configuration.md § Page reader](./configuration.md#page-reader-pagereader).
+
 **Engine-rendered verification.** After registration, the run reads back what the engine actually
 rendered for `council-seat`/`council-support` (and `council-judge`, on a run that registers it) — the run directory, its `_scratch` support-leg
 directory, and the seat's own folder when it has one (the copy on a tree run; the live project
@@ -1872,7 +1899,7 @@ named here. That is why the v4.8 keys below each needed their own line.
 - `findings[].unchecked`, `findings[].basis.u`, `tierCounts.Unchecked` — **#307**, optional. Carried through from the tally record when present (see the tally-record notes above); a verdict without an Unchecked finding has none of them.
 - `coverage` — **#307**, optional: `{access, tools: {seats, judges}, parts: [{briefingBytes, shown?, total?}]}`, the record described under `--coverage` in [`amicus council run`](#amicus-council-run). Written by the engine to `run.json` and `verdict.json`; `shown` and `total` (each `{bytes, files}`) appear only when the caller declared them. A document built from inputs that carry none (a hand-assembled tally, an old run) omits it, and a rebuild with `amicus council verdict` or `amicus_verdict` keeps the run folder's existing block (MCP: pass it as `coverage`).
 - `seatsReviewed` — **#202**, optional: `{reviewed, unverified, refused, of}`, derived from `runStats` at build time (never passed in) and emitted only when the record carries at least one bench-role row (`seat`, `critic`, `lens:<slug>`), so `0 of 0` is never written. `of` counts bench seats post-retry (a healed seat once — its first attempt is `role:'superseded'`), `reviewed` those whose leg completed, and `unverified` (**v4.9.8**, #242) those among them whose findings came from a repair of a response with no parseable findings block (`runStats[].findingsUnverified`); the tally scored those findings, nothing verified the repair, and the flag is not a stub detector (a real review whose trailing JSON block was malformed carries it too). `refused` (**v4.9.8**, council #248 round 2) counts those whose repair was refused (`runStats[].repairRefused`): the seat contributed no findings at all and would otherwise read as a full reviewer on every gate surface. Both are always written with the census and never more than `reviewed` — the census and the report share one predicate (a bench role, a completed leg, and the literal `true` or a plain-object `repairRefused`), so a flagged row that is not a completed bench seat is counted nowhere and rendered nowhere. The report's `unverified-repair` and `repair-refused` rows name such seats; the check title and sticky comment print `(N unverified)` and `(N refused)` only when non-zero; at the end of a run whose counts are non-zero the CLI prints one `Notice:` line on stderr naming the seats. A seat whose every findings repair failed or was skipped (#309) stays in `reviewed` and is counted in neither `unverified` nor `refused`: its `findings-lost` degrade is the record, it is named on the same end-of-run line, and the run exits 2.
-- `sources` — **#379**, optional: one row per seat, `{seat, searches: {ok, failed, limited?}, pages: [{url, status, chars?, truncated?, type?, code?}], cited: [{url, seen}]}`, where `status` is `opened` or `failed` and `seen` is `opened`, `failed`, `search`, `elsewhere` or `none`. `searches.limited` says how many of the `failed` searches were refused because there were too many, and is there only when some were. Written by the engine to `run.json` and `verdict.json`, and omitted when no seat had web tools or made a web call. A rebuild with `amicus council verdict` or `amicus_verdict` keeps the run folder's existing rows. See [`amicus council report`](#amicus-council-report).
+- `sources` — **#379**, optional: one row per seat, `{seat, searches: {ok, failed, limited?}, pages: [{url, status, chars?, truncated?, type?, code?, by?}], cited: [{url, seen}], readerLimited?}`, where `status` is `opened` or `failed` and `seen` is `opened`, `failed`, `search`, `elsewhere` or `none`. `searches.limited` says how many of the `failed` searches were refused because there were too many, and is there only when some were. With the [page reader](#tool-access-per-usage---tools) on, `by` says what read an opened page (`webfetch`, `parallel` or `firecrawl`), and `readerLimited` (`{parallel?, firecrawl?}`) in how many calls that service refused because there were too many requests. Written by the engine to `run.json` and `verdict.json`, and omitted when no seat had web tools or made a web call. A rebuild with `amicus council verdict` or `amicus_verdict` keeps the run folder's existing rows. See [`amicus council report`](#amicus-council-report).
 - All other keys (`runId`, `council`, `findings`, `streetCred`, `runStats`, `tierCounts`) are passed through unchanged from the tally record.
 
 **Write path:** always atomic — a `<out>.tmp-<pid>` file is written first, then renamed over the
@@ -1941,7 +1968,8 @@ Failed searches are counted in the same line, such as `5 searches (2 failed, 1 o
 too many requests)`. A search that Exa refused, or answered with an error, counts as failed.
 The HTML report folds each seat's addresses away until you open them. Addresses are plain text,
 never links. A page that opened with under 500 characters is marked nearly empty, and a PDF is
-marked as possibly not readable. A seat that had web tools and made no call is listed too. A run
+marked as possibly not readable. A page whose text came from the [page reader](#tool-access-per-usage---tools)
+says so, such as `(read through Firecrawl, 5,200 characters, cited)`. A seat that had web tools and made no call is listed too. A run
 whose seats had no web tools and made no web call has no section. If a seat's row in `verdict.json`
 cannot be read, the section says how many were left out.
 
@@ -1967,11 +1995,13 @@ Read the marks with their limits in mind:
   (`utm_source`, `gclid`).
 - A web call that never finished is not counted.
 - A source seen only in search results can still be right. A search returns text from the page.
-- A page read through a reader or archive service counts the original address as `seen elsewhere`.
+- When the seat itself opens a page through a reader or archive site, the original address counts as
+  `seen elsewhere`. With amicus's own page reader it counts as opened.
 - Pages opened by a nested agent are not recorded. Neither are pages fetched by other means, such
   as a shell command.
 - The marks say which addresses were opened. They do not say whether a claim is right, and quotes
-  are not checked.
+  are not checked. An outside page reader tidies the text and can return a saved copy, so a quote from such a page
+  can differ slightly from the page itself.
 
 The judges get each seat's counts and addresses with review letters for names, and the chair gets
 them with seat names. They get the list of pages a seat opened only when that seat cites an address
