@@ -62,7 +62,7 @@ const SERVICES = [
   {
     id: 'parallel',
     name: SERVICE_KEYS.parallel.label,
-    description: 'Searches work without a key. A key raises the limit, and searches are then billed to your Parallel account.',
+    description: 'For web search and the page reader. Both work without a key; with one, use is billed to your Parallel account.',
     placeholder: 'Your Parallel key',
     helpUrl: SERVICE_KEYS.parallel.keysUrl,
     helpLabel: SERVICE_KEYS.parallel.keysUrl.replace('https://', ''),
@@ -71,7 +71,7 @@ const SERVICES = [
   {
     id: 'firecrawl',
     name: SERVICE_KEYS.firecrawl.label,
-    description: 'Failed pages and PDFs are read without a key. A key raises the limit and uses your Firecrawl credits.',
+    description: 'Lets the page reader read failed pages and PDFs beyond the free daily limit, using your Firecrawl credits.',
     placeholder: 'fc-...',
     helpUrl: SERVICE_KEYS.firecrawl.keysUrl,
     helpLabel: SERVICE_KEYS.firecrawl.keysUrl.replace('https://', ''),

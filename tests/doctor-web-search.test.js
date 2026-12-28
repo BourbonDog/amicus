@@ -72,12 +72,17 @@ describe('the Page reader row', () => {
     return evaluatePageReader({ env, getConfigDir: () => dir });
   };
   const NONE = 'no key: free, with a daily limit';
+  const LOCAL = '; off for a council of local models only';
+  const BOTH = `Parallel (no key) and Firecrawl (${NONE})`;
 
   test.each([
-    ['nothing set', {}, undefined, `Parallel and Firecrawl; Firecrawl ${NONE}`],
-    ['a Firecrawl key', { FIRECRAWL_API_KEY: KEY }, undefined, 'Parallel and Firecrawl; Firecrawl with your key'],
-    ['firecrawl only', {}, { pageReader: 'firecrawl' }, `Firecrawl only; Firecrawl ${NONE}`],
-    ['parallel only', {}, { pageReader: 'parallel' }, 'Parallel only'],
+    ['nothing set', {}, undefined, `${BOTH}${LOCAL}`],
+    ['both keys', { PARALLEL_API_KEY: KEY, FIRECRAWL_API_KEY: KEY }, undefined, `Parallel (your key) and Firecrawl (your key)${LOCAL}`],
+    ['a Parallel key, search on Exa', { PARALLEL_API_KEY: KEY }, { webSearch: 'exa' }, `Parallel (your key) and Firecrawl (${NONE})`],
+    ['auto, set', {}, { pageReader: 'auto' }, BOTH],
+    ['firecrawl only', {}, { pageReader: 'firecrawl' }, `Firecrawl only (${NONE})`],
+    ['parallel only', {}, { pageReader: 'parallel' }, 'Parallel only (no key)'],
+    ['parallel only with a key', { PARALLEL_API_KEY: KEY }, { webSearch: 'off', pageReader: 'parallel' }, 'Parallel only (your key)'],
     ['off', {}, { pageReader: false }, 'off ("pageReader" is off in the amicus config)'],
     ['following search off', {}, { webSearch: 'off' }, 'off (it follows web search, which is off ("webSearch" is off in the amicus config))'],
   ])('%s is ok', (_label, env, doc, message) => {
@@ -86,9 +91,12 @@ describe('the Page reader row', () => {
     expect(JSON.stringify(got)).not.toContain(KEY.slice(0, 8));
   });
 
-  test('a local provider\'s key under FIRECRAWL_API_KEY is not a Firecrawl key, and the row says so', () => {
-    const got = reader({ FIRECRAWL_API_KEY: KEY }, { providers: { lab: { apiKeyEnv: 'FIRECRAWL_API_KEY' } } });
-    expect(got.message).toBe(`Parallel and Firecrawl; Firecrawl ${NONE}. FIRECRAWL_API_KEY is set, but amicus takes it for the key of local provider 'lab' and does not use it for the page reader`);
+  test.each([
+    ['PARALLEL_API_KEY', { pageReader: 'parallel' }, 'Parallel only (no key)'],
+    ['FIRECRAWL_API_KEY', { pageReader: 'auto' }, BOTH],
+  ])('a local provider\'s key under %s is not a service key, and the row says so', (name, doc, message) => {
+    const got = reader({ [name]: KEY }, { ...doc, providers: { lab: { apiKeyEnv: name } } });
+    expect(got.message).toBe(`${message}. ${name} is set, but amicus takes it for the key of local provider 'lab' and does not use it for the page reader`);
   });
 
   test.each([

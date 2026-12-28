@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 
 const VAR = 'PARALLEL_API_KEY';
-const USES = 'Council searches now use this key and are billed to that Parallel account.';
+const USES = 'Council searches and the page reader now use this key, billed to that Parallel account.';
 const SHADOWED = `The key is saved but not used: your environment sets ${VAR} to another key, and that one is used first. To use the saved key, unset ${VAR}.`;
 
 let tmp;
@@ -80,9 +80,36 @@ describe('the lines', () => {
   });
 
   test('after a save with the setting elsewhere, both reasons', () => {
-    fs.writeFileSync(path.join(tmp, 'config.json'), '{"webSearch":"exa"}');
+    fs.writeFileSync(path.join(tmp, 'config.json'), '{"webSearch":"exa","pageReader":"off"}');
     expect(status.savedKeyNotes('parallel', 'key-b', 'key-a')).toEqual([
-      `The key is saved, but council searches do not use it: they go to Exa. To use it there, set "webSearch": "parallel" in ${path.join(tmp, 'config.json')}.`, SHADOWED]);
+      `The key is saved, but council searches do not use it: they go to Exa. To use it there, set "webSearch": "parallel" in ${path.join(tmp, 'config.json')}. The page reader does not use it either.`, SHADOWED]);
+  });
+
+  // The Parallel key serves two uses. Named mutant "READERUNSAID" (page-reader-setting.js): the search note alone.
+  const SEARCHES = 'Council searches now use this key and are billed to that Parallel account.';
+  const READER = 'The page reader now uses this key, billed to that Parallel account. Council searches do not use it.';
+  const neither = (why) => `The key is saved, but council searches do not use it: ${why}. `
+    + 'To use it there, set "webSearch": "parallel" in <config>. The page reader does not use it either.';
+  const EXA = 'they go to Exa';
+  const OFF = 'web search is off ("webSearch" is off in the amicus config)';
+  test.each([
+    ['nothing set', {}, USES],
+    ['parallel search, reader parallel', { pageReader: 'parallel' }, USES],
+    ['reader off', { pageReader: 'off' }, SEARCHES],
+    ['reader on Firecrawl', { pageReader: 'firecrawl' }, SEARCHES],
+    ['exa, reader unset', { webSearch: 'exa' }, READER],
+    ['exa, reader parallel', { webSearch: 'exa', pageReader: 'parallel' }, READER],
+    ['search off, reader auto', { webSearch: 'off', pageReader: 'auto' }, READER],
+    ['search off, reader parallel', { webSearch: 'off', pageReader: 'parallel' }, READER],
+    ['search off, reader unset', { webSearch: 'off' }, neither(OFF)],
+    ['exa, reader off', { webSearch: 'exa', pageReader: 'off' }, neither(EXA)],
+    ['exa, reader on Firecrawl', { webSearch: 'exa', pageReader: 'firecrawl' }, neither(EXA)],
+  ])('the Parallel key: %s', (_label, doc, note) => {
+    const file = path.join(tmp, 'config.json');
+    fs.writeFileSync(file, JSON.stringify(doc));
+    expect(status.savedKeyNotes('parallel', 'key-b', null)).toEqual([note.replace('<config>', file)]);
+    // Shadowed by the shell's key: a note about use is dropped exactly when something uses the variable.
+    expect(status.savedKeyNotes('parallel', 'key-b', 'key-a')).toHaveLength(note.startsWith('The key is saved') ? 2 : 1);
   });
 
   test('after a removal', () => {

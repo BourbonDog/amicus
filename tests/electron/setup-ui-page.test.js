@@ -271,6 +271,13 @@ describe('the Parallel search key', () => {
     expect(page.$('help-link').children[0].href).toBe('https://www.firecrawl.dev/app/api-keys');
   });
 
+  test('each card says what its key is for', async () => {
+    const page = await open();
+    const desc = (id) => page.$('service-section').querySelector(`[data-provider="${id}"] .provider-desc`).textContent;
+    expect(desc('parallel')).toBe('For web search and the page reader. Both work without a key; with one, use is billed to your Parallel account.');
+    expect(desc('firecrawl')).toBe('Lets the page reader read failed pages and PDFs beyond the free daily limit, using your Firecrawl credits.');
+  });
+
   test('is a card of its own, outside the model providers', async () => {
     const page = await open();
     expect(page.$('provider-list').querySelector('[data-provider="parallel"]')).toBeNull();

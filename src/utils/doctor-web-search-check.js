@@ -6,7 +6,7 @@
 'use strict';
 
 const path = require('path');
-const { SERVICE_KEY_VARS, resolveWebSearch, readAmicusConfig, keyHolder, offReason } = require('./web-search');
+const { SERVICE_KEY_VARS, resolveWebSearch, readAmicusConfig, keyHolder, offReason, settingValue } = require('./web-search');
 const { pageReaderState } = require('./page-reader-setting');
 
 /**
@@ -50,8 +50,8 @@ function evaluateWebSearch(d) {
 }
 
 /**
- * A run of local models only keeps the reader off with no `pageReader` set; doctor knows no run, so it says what a
- * hosted one would get.
+ * A run of local models only keeps the reader off with no `pageReader` set and search on by default
+ * (seat-web-search.js :: settleWebSearch); doctor knows no run, so it says what a hosted one would get, and that.
  * @param {{env?: object, getConfigDir: Function}} d @returns {{id,name,status,message,hint}}
  */
 function evaluatePageReader(d) {
@@ -59,13 +59,17 @@ function evaluatePageReader(d) {
   const configPath = path.join(d.getConfigDir(), 'config.json');
   const row = (status, message, hint = null) => ({ id: 'page-reader', name: 'Page reader', status, message, hint });
   const read = readAmicusConfig({ configPath });
-  const { setting, problem, why } = pageReaderState(read, resolveWebSearch({ env, read }));
+  const search = resolveWebSearch({ env, read });
+  const { setting, problem, why } = pageReaderState(read, search);
   if (problem) { return row('warn', `off: ${problem}`, `the page reader stays off until this is corrected; the amicus config is ${configPath}`); }
   if (!setting) { return row('ok', `off (${why})`); }
-  if (setting === 'parallel') { return row('ok', 'Parallel only'); }
   const { has, held } = keys(env);
-  const key = has('firecrawl') ? 'with your key' : `no key: free, with a daily limit${held('firecrawl', 'the page reader')}`;
-  return row('ok', `${setting === 'auto' ? 'Parallel and Firecrawl' : 'Firecrawl only'}; Firecrawl ${key}`);
+  const used = setting === 'auto' ? ['parallel', 'firecrawl'] : [setting];
+  const NAMES = { parallel: 'Parallel', firecrawl: 'Firecrawl' };
+  const NO_KEY = { parallel: 'no key', firecrawl: 'no key: free, with a daily limit' };
+  const named = used.map((s) => `${NAMES[s]}${used.length === 1 ? ' only' : ''} (${has(s) ? 'your key' : NO_KEY[s]})`).join(' and ');
+  const local = search.source === 'default' && !settingValue(read.config, 'pageReader').set ? '; off for a council of local models only' : '';
+  return row('ok', `${named}${local}${used.map((s) => held(s, 'the page reader')).join('')}`);
 }
 
 module.exports = { evaluateWebSearch, evaluatePageReader };
