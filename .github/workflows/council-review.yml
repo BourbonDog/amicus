@@ -2436,10 +2436,12 @@ jobs:
             ['sk-admin-', /sk-admin-[A-Za-z0-9_-]{40,}/g],
             ['xai-', /xai-[A-Za-z0-9_-]{40,}/g],
             ['gsk_', /gsk_[A-Za-z0-9_-]{40,}/g],
+            ['tvly-', /tvly-[A-Za-z0-9_-]{20,}/g],
+            ['fc-', /(?:(?<![a-z0-9])|(?<=%(?:25){0,3}[0-9A-Fa-f]{2}|(?<!\\)(?:\\\\)*\\(?:[bfnt]|u[0-9A-Fa-f]{4})|\[[0-9;]{0,20}m))fc-[A-Za-z0-9]{20,}/g],
           ];
           // The LOOSE prefixes are redacted only when the text after the prefix looks like key
           // material, so a hyphenated word that merely contains one ("de" + "sk-or-" + "chair") stays a word.
-          const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);
+          const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_', 'tvly-', 'fc-']);
           const looksLikeKeyMaterial = (tail) => (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))
             || (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));
           const redactKeys = (text) => {
@@ -2718,7 +2720,8 @@ jobs:
           // KEY_QUERY_ID, LOOSE_PREFIXES, looksLikeKeyMaterial). Owner decision 2026-12-03: the four
           // newest shapes (sk-svcacct-, sk-admin-, xai-, gsk_) have a 40-character tail floor that is an
           // ASSUMPTION, not a vendor-verified format. NO left edge on a key: one was tried upstream and
-          // leaked 36 of 52 realistic carriers (key%3D<key>). The private-key block rule is this
+          // leaked 36 of 52 realistic carriers (key%3D<key>). `fc-` alone has one (issue 377, decision
+          // 2026-12-27), because it also ends ordinary ids (rfc-<sha>): see secret-patterns.js. The private-key block rule is this
           // workflow's own addition. tests/scripts/council-review-lost-seats.test.js pins this region
           // as a literal and, once the repo's own redactor carries these shapes, runs both over one corpus.
           // The "Compose the no-verdict cause" step carries a second copy of this region and of inert() below
@@ -2741,10 +2744,12 @@ jobs:
             ['sk-admin-', /sk-admin-[A-Za-z0-9_-]{40,}/g],
             ['xai-', /xai-[A-Za-z0-9_-]{40,}/g],
             ['gsk_', /gsk_[A-Za-z0-9_-]{40,}/g],
+            ['tvly-', /tvly-[A-Za-z0-9_-]{20,}/g],
+            ['fc-', /(?:(?<![a-z0-9])|(?<=%(?:25){0,3}[0-9A-Fa-f]{2}|(?<!\\)(?:\\\\)*\\(?:[bfnt]|u[0-9A-Fa-f]{4})|\[[0-9;]{0,20}m))fc-[A-Za-z0-9]{20,}/g],
           ];
           // The LOOSE prefixes are redacted only when the text after the prefix looks like key
           // material, so a hyphenated word that merely contains one ("de" + "sk-or-" + "chair") stays a word.
-          const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);
+          const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_', 'tvly-', 'fc-']);
           const looksLikeKeyMaterial = (tail) => (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))
             || (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));
           const redactKeys = (text) => {
