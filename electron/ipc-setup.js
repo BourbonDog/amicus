@@ -182,7 +182,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
 
   ipcMain.handle('sidecar:get-api-keys', () => {
     try {
-      const { loadEnvEntries, readApiKeys, readApiKeyHints, saveApiKey } = require('../src/utils/api-key-store');
+      const { loadEnvEntries, readApiKeys, readApiKeyHints, saveApiKey, maskKey } = require('../src/utils/api-key-store');
       const { importFromAuthJson } = require('../src/utils/auth-json');
       // One strict read decides both the status and what is "missing": a .env that cannot be read must not
       // look empty, or the import below would replace the user's own key once the file is readable again.
@@ -213,8 +213,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         }
         if (result && result.success !== false) {
           status[entry.provider] = true;
-          const visible = entry.key.slice(0, 8);
-          hints[entry.provider] = visible + '\u2022'.repeat(Math.max(0, Math.min(entry.key.length - 8, 12)));
+          hints[entry.provider] = maskKey(entry.key);
         }
       }
 

@@ -12,7 +12,7 @@
 
 // Mirrors PROVIDERS ids in provider-registry.js; duplicated (not imported) per the leaf-module rule — update both together.
 const RESERVED_IDS = Object.freeze(['openrouter', 'google', 'openai', 'anthropic', 'deepseek']);
-const { SERVICE_KEY_VARS, serviceOfVar } = require('./web-search');
+const { SERVICE_KEY_VARS, serviceOfVar, keyHolder } = require('./web-search');
 
 const VALID_FLAVORS = Object.freeze(['ollama', 'lmstudio', 'vllm', 'generic']);
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
@@ -41,7 +41,9 @@ function deriveKeyEnv(id) {
 
 /**
  * The search-service variable that provider `id` stops using when its entry is saved again, or null. Its .env line must go
- * with it, before the config is saved: left behind, it would become a search key.
+ * with it, before the config is saved: left behind, it would become a search key. An entry edited by hand can spell the
+ * name in another letter case; the answer is always the spelling the loader and the engine read.
+ * Named mutant "EXACTCASE": compare the names as written; reddens tests/local-key-search-variable.test.js "... spelled parallel_api_key ...".
  * @param {object} [providers] the raw `config.providers`, still holding the old entry
  * @param {string} id
  * @param {string} [nextEnv] the new entry's apiKeyEnv
@@ -50,9 +52,9 @@ function deriveKeyEnv(id) {
 function abandonedSearchVar(providers, id, nextEnv) {
   const entries = Object.entries(providers || {});
   const [, old] = entries.find(([other]) => other === id) || [];
-  const name = old && old.apiKeyEnv;
-  if (!Object.values(SERVICE_KEY_VARS).includes(name) || name === nextEnv) { return null; }
-  return entries.some(([other, e]) => other !== id && e && e.apiKeyEnv === name) ? null : name;
+  const service = serviceOfVar(old && old.apiKeyEnv);
+  if (!service || serviceOfVar(nextEnv) === service) { return null; }
+  return keyHolder(Object.fromEntries(entries.filter(([other]) => other !== id)), service) ? null : SERVICE_KEY_VARS[service];
 }
 
 /** Absolute http:/https: only. @param {string} u @returns {boolean} */

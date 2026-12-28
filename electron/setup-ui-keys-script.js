@@ -139,8 +139,9 @@ function buildKeysScript() {
           if (!prov.service) { configuredKeys[prov.id] = true; }
           var c = document.getElementById('check-' + prov.id);
           if (c) { c.textContent = '\\u2713'; }
-          // Same mask as api-key-store.js :: readApiKeyHints.
-          keyHints[prov.id] = key.slice(0, 8) + '\\u2022'.repeat(Math.max(0, Math.min(key.length - 8, 12)));
+          // Same mask as env-raw-store.js :: maskKey.
+          var shown = Math.max(0, Math.min(8, key.length - 4));
+          keyHints[prov.id] = key.slice(0, shown) + '\\u2022'.repeat(Math.min(key.length - shown, 12));
           updateNextState();
           if (showVerdict(prov, 'Saved \\u2713', 'status-valid', 'valid')) {
             keyValid = true; validatedKey = key; showNotes(saveResult && saveResult.notes);

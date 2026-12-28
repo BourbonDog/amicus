@@ -43,13 +43,14 @@ function isBlankSecret(value) {
 }
 
 /**
- * A key for display: the first 8 characters, then bullets. Never the full value.
+ * A key for display: the first 8 characters, then bullets. Never the full value: the last 4 are always hidden.
+ * Named mutant "SHORTSHOWN": `const shown = 8`; reddens tests/env-raw-store-mask-key.test.js.
  * @param {string} key
  * @returns {string}
  */
 function maskKey(key) {
-  const visible = key.slice(0, 8);
-  return visible + '•'.repeat(Math.max(0, Math.min(key.length - 8, 12)));
+  const shown = Math.max(0, Math.min(8, key.length - 4));
+  return key.slice(0, shown) + '•'.repeat(Math.min(key.length - shown, 12));
 }
 
 /** A failed .env read or write, in words: which file, why, and what to do next. */

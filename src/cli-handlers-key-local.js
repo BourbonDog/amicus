@@ -61,7 +61,7 @@ async function handleLocalKey(entry, provider, args) {
     const { loadConfigForWrite, saveConfig } = require('./utils/config');
     const config = loadConfigForWrite() || {};
     const notes = require('./utils/service-key-status').releasedKeyNotes(envVar);
-    removeRawEnv(envVar);
+    for (const name of require('./utils/web-search').keyLinesOf(envVar)) { removeRawEnv(name); }
     // B3 (whole-branch review): clear the apiKeyEnv stamp too, not just the .env
     // line, so --remove is symmetric with `amicus key <token>` (which stamps
     // apiKeyEnv onto config.providers[id] the first time a bearer is added — see

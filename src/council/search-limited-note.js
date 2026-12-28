@@ -11,7 +11,7 @@ const { webSearchRecord } = require('./seat-web-search');
 
 /** The reason, by the service the run settled on; under --agent it has none. */
 function reasonFor(service, hasKey) {
-  if (service !== 'parallel') { return `${service === 'exa' ? 'Exa' : 'the search service'} answered with the code 429`; }
+  if (service !== 'parallel') { return `${service === 'exa' ? 'Exa' : 'the search service'} takes only so many`; }
   return hasKey ? 'the Parallel account your key belongs to reached its limit'
     : 'Parallel takes only so many without a key, and a Parallel key of your own raises the limit';
 }

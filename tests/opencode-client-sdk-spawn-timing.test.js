@@ -72,9 +72,9 @@ describe('the real SDK spawn sees the flag withOutputTokenFlag sets around it', 
     const { buildCouncilAgents } = require('../src/council/seat-tools');
     const seen = runChild({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', apiKeyEnv: 'PARALLEL_API_KEY' } } },
       { keys: 'PARALLEL_API_KEY=fake-lab-token\n', options: { model: 'lab/m', agents: buildCouncilAgents({ tools: ['webfetch', 'websearch'] }) } });
-    expect(seen.search).toEqual({ OPENCODE_ENABLE_PARALLEL: '1', PARALLEL_API_KEY: null, EXA_API_KEY: null, AMICUS_ENGINE_PARALLEL_KEY: 'fake-lab-token' });
-    expect(seen.localApiKey).toBe('{env:AMICUS_ENGINE_PARALLEL_KEY}');
-    expect(seen.parentEnvUnchanged).toBe(true);
+    expect(seen.search).toEqual({ OPENCODE_ENABLE_PARALLEL: '1', PARALLEL_API_KEY: null, EXA_API_KEY: null, AMICUS_ENGINE_PARALLEL_API_KEY: 'fake-lab-token' });
+    expect(seen.localApiKey).toBe('{env:AMICUS_ENGINE_PARALLEL_API_KEY}');
+    expect(seen.parentEnvChanged).toEqual([]);
   });
 
   // The same with one stray brace: no provider can be found, so nothing can tell whose key it is.
@@ -83,8 +83,8 @@ describe('the real SDK spawn sees the flag withOutputTokenFlag sets around it', 
     const broken = JSON.stringify({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', apiKeyEnv: 'PARALLEL_API_KEY' } } }) + '}';
     for (const exported of [{}, { PARALLEL_API_KEY: 'fake-exported', EXA_API_KEY: 'fake-exported' }]) {
       const seen = runChild(broken, { keys: 'PARALLEL_API_KEY=LocalToken-Fake-123456\n', options: {}, env: { OPENCODE_ENABLE_PARALLEL: '1', ...exported } });
-      expect(seen.search).toEqual({ OPENCODE_ENABLE_PARALLEL: '1', PARALLEL_API_KEY: null, EXA_API_KEY: null, AMICUS_ENGINE_PARALLEL_KEY: null });
-      expect(seen.parentEnvUnchanged).toBe(true);
+      expect(seen.search).toEqual({ OPENCODE_ENABLE_PARALLEL: '1', PARALLEL_API_KEY: null, EXA_API_KEY: null, AMICUS_ENGINE_PARALLEL_API_KEY: null });
+      expect(seen.parentEnvChanged).toEqual([]);
     }
   });
 

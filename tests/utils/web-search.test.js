@@ -187,7 +187,13 @@ describe('a local provider keeps its key in the variable of a search service (is
     expect(env).toStrictEqual({ PARALLEL_API_KEY: 'fake-lab', EXA_API_KEY: 'fake-exa' });
     expect(engineKeyName('LAB_API_KEY')).toBe('LAB_API_KEY');
     // Windows takes any letter case for the same variable.
-    expect(held({ lab: { apiKeyEnv: 'exa_api_key' } }, { exa_api_key: 'fake-exa' })).toEqual({ AMICUS_ENGINE_EXA_KEY: 'fake-exa', EXA_API_KEY: undefined });
+    expect(held({ lab: { apiKeyEnv: 'exa_api_key' } }, { exa_api_key: 'fake-exa' })).toEqual({ AMICUS_ENGINE_exa_api_key: 'fake-exa', EXA_API_KEY: undefined });
+  });
+
+  // Named mutant "ONEENGINENAME": the second provider would send the first one's key to its own server.
+  it('two providers, two spellings: each keeps its own key', () => {
+    const vars = held({ one: { apiKeyEnv: 'PARALLEL_API_KEY' }, two: { apiKeyEnv: 'parallel_api_key' } }, { PARALLEL_API_KEY: 'fake-one', parallel_api_key: 'fake-two' });
+    expect(vars).toEqual({ PARALLEL_API_KEY: undefined, [engineKeyName('PARALLEL_API_KEY')]: 'fake-one', [engineKeyName('parallel_api_key')]: 'fake-two' });
   });
 });
 

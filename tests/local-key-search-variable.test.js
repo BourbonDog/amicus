@@ -100,6 +100,20 @@ test.each([
   expect(said.join('')).toContain(`${VAR} is still set in your own environment. amicus cannot remove that one: unset ${VAR} where you set it.`);
 });
 
+// Council round 1 on PR 387, C3. Named mutant "SETUPSILENT" (electron/ipc-setup-local.js): no notes.
+test('the setup window says it too, beside its warning about plain http, and only when the shell exports the variable', async () => {
+  const STILL = `${VAR} is still set in your own environment. amicus cannot remove that one: unset ${VAR} where you set it.`;
+  setUp({ foo: { ...LAB, apiKeyEnv: VAR } }, '');
+  nextProcess({ [VAR]: 'fake-shell-token' });
+  expect((await save({ id: 'foo', ...LAB })).warning).toBe(STILL);
+  setUp({ foo: { ...LAB, apiKeyEnv: VAR } }, '');
+  nextProcess({ [VAR]: 'fake-shell-token' });
+  expect((await save({ id: 'foo', ...LAB, baseURL: 'http://lab.example/v1', bearer: 'fake-new' })).warning).toMatch(/cleartext\. PARALLEL_API_KEY is still set/);
+  setUp({ foo: { ...LAB, apiKeyEnv: VAR } }, `${VAR}=fake-lab-token\n`);
+  nextProcess();
+  expect(await save({ id: 'foo', ...LAB })).not.toHaveProperty('warning');
+});
+
 // Final review, minor 2. Named mutant "SEARCHNAMETAKEN": drop the refusal in doAdd.
 describe('provider add --bearer-env with the name of a search key', () => {
   const add = (extra) => require('../src/cli-handlers-provider').handleProvider({ _: ['provider', 'add', 'foo'], url: LAB.baseURL, 'bearer-env': VAR, ...extra });
@@ -134,7 +148,9 @@ const CHANGES = {
 async function save(entry) {
   const handlers = {};
   require('../electron/ipc-setup-local').registerLocalProviderHandlers({ handle: (ch, fn) => { handlers[ch] = fn; } });
-  expect(await handlers['setup:save-local-provider']({}, entry)).toMatchObject({ ok: true });
+  const result = await handlers['setup:save-local-provider']({}, entry);
+  expect(result).toMatchObject({ ok: true });
+  return result;
 }
 const provider = async (args) => { expect(await require('../src/cli-handlers-provider').handleProvider(args)).toBe(0); };
 
@@ -142,6 +158,15 @@ const provider = async (args) => { expect(await require('../src/cli-handlers-pro
 describe.each(Object.entries(CHANGES))('%s', (how, change) => {
   test('takes the old search-variable line away with it', async () => {
     setUp({ parallel: { ...LAB, apiKeyEnv: VAR } }, `OPENAI_API_KEY=fake-other\n${VAR}=fake-lab-token\n`);
+    nextProcess();
+    await change('parallel');
+    expect(envFile()).toBe(`OPENAI_API_KEY=fake-other\n${how.endsWith('with a key') ? 'AMICUS_LOCAL_PARALLEL_KEY=fake-new\n' : ''}`);
+    expect(process.env[VAR]).toBeUndefined();
+  });
+
+  // Council round 1 on PR 387, C2. Named mutant "EXACTCASE" (local-providers.js :: abandonedSearchVar), and drop keyLinesOf for the removals.
+  test('the same for an entry edited by hand, its variable spelled parallel_api_key', async () => {
+    setUp({ parallel: { ...LAB, apiKeyEnv: 'parallel_api_key' } }, `OPENAI_API_KEY=fake-other\n${VAR}=fake-lab-token\n`);
     nextProcess();
     await change('parallel');
     expect(envFile()).toBe(`OPENAI_API_KEY=fake-other\n${how.endsWith('with a key') ? 'AMICUS_LOCAL_PARALLEL_KEY=fake-new\n' : ''}`);
@@ -160,8 +185,8 @@ describe.each(Object.entries(CHANGES))('%s', (how, change) => {
   });
 });
 
-test.each(['the setup window, without one', 'provider add, without one'])('%s: a second provider that uses the same variable keeps its key', async (how) => {
-  setUp({ parallel: { ...LAB, apiKeyEnv: VAR }, second: { ...LAB, apiKeyEnv: VAR } }, `${VAR}=fake-shared\n`);
+test.each(['the setup window, without one', 'provider add, without one', 'provider remove'].flatMap((how) => [[how, VAR], [how, 'parallel_api_key']]))('%s: a second provider that uses the same variable, spelled %s, keeps its key', async (how, spelled) => {
+  setUp({ parallel: { ...LAB, apiKeyEnv: VAR }, second: { ...LAB, apiKeyEnv: spelled } }, `${VAR}=fake-shared\n`);
   nextProcess();
   await CHANGES[how]('parallel');
   expect(envFile()).toBe(`${VAR}=fake-shared\n`);

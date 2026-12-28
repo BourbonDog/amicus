@@ -12,7 +12,7 @@
 const {
   PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, abandonedSearchVar, getLocalProviders,
 } = require('./utils/local-providers');
-const { serviceOfVar } = require('./utils/web-search');
+const { serviceOfVar, keyLinesOf } = require('./utils/web-search');
 const { releasedKeyNotes } = require('./utils/service-key-status');
 
 function realDeps() {
@@ -185,11 +185,11 @@ function doRemove(id, args, d) {
   if (entry.apiKeyEnv) {
     sharedWith = Object.keys(providers).find((otherId) => {
       const other = providers[otherId];
-      return other && other.apiKeyEnv === entry.apiKeyEnv;
+      return other && keyLinesOf(other.apiKeyEnv).some((name) => keyLinesOf(entry.apiKeyEnv).includes(name));
     }) || null;
     if (!sharedWith) {
       notes = releasedKeyNotes(entry.apiKeyEnv);
-      d.removeApiKey(entry.apiKeyEnv);
+      for (const name of keyLinesOf(entry.apiKeyEnv)) { d.removeApiKey(name); }
       bearerRemoved = true;
     }
   }

@@ -69,14 +69,14 @@ describe('api-key-store readwrite', () => {
       expect(result.openai.startsWith('sk-proj-')).toBe(true);
     });
 
-    it('should handle short keys (< 8 chars) without masking', () => {
+    it('a key shorter than 8 characters is not shown whole', () => {
       fs.writeFileSync(
         path.join(tmpDir, '.env'),
         'GOOGLE_GENERATIVE_AI_API_KEY=short\n'
       );
 
       const result = readApiKeyHints();
-      expect(result.google).toBe('short');
+      expect(result.google).toBe('s••••');
     });
 
     it('should return hint for deepseek key', () => {
@@ -88,14 +88,14 @@ describe('api-key-store readwrite', () => {
       expect(result.deepseek).toContain('\u2022');
     });
 
-    it('should mask keys with exactly 8 chars (no bullets)', () => {
+    it('a key of exactly 8 characters is not shown whole', () => {
       fs.writeFileSync(
         path.join(tmpDir, '.env'),
         'GOOGLE_GENERATIVE_AI_API_KEY=12345678\n'
       );
 
       const result = readApiKeyHints();
-      expect(result.google).toBe('12345678');
+      expect(result.google).toBe('1234••••');
     });
   });
 

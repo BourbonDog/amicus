@@ -88,6 +88,8 @@ function registerLocalProviderHandlers(ipcMain) {
         normalized.apiKeyEnv = envVar;
       }
       const abandoned = abandonedSearchVar(config.providers, id, normalized.apiKeyEnv);
+      // Read before the removal. Named mutant "SETUPSILENT": notes = []; reddens tests/local-key-search-variable.test.js "the setup window says it too ...".
+      const notes = abandoned ? require('../src/utils/service-key-status').releasedKeyNotes(abandoned) : [];
       if (abandoned) { require('../src/utils/api-key-store').removeRawEnv(abandoned); }
       config.providers = config.providers || {};
       config.providers[id] = normalized; // undefined name/apiKeyEnv keys are dropped by JSON.stringify
@@ -99,8 +101,9 @@ function registerLocalProviderHandlers(ipcMain) {
       // Security posture parity with the CLI (cli-handlers-provider.js's doAdd):
       // warn, never block, a bearer headed over plain http to a non-loopback host.
       if (entry.bearer && isPlaintextRemoteBearer(entry.baseURL)) {
-        result.warning = 'Sending a bearer token over plain http:// to a non-loopback host transmits it in cleartext.';
+        notes.unshift('Sending a bearer token over plain http:// to a non-loopback host transmits it in cleartext.');
       }
+      if (notes.length) { result.warning = notes.join(' '); }
       return result;
     } catch (err) {
       logger.error('save-local-provider handler error', { error: err.message });

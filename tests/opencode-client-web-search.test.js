@@ -98,14 +98,14 @@ describe('startServer sets the engine search variables around the synchronous sp
     let at;
     try {
       await start(undefined, { model: 'lab/m', _createOpencodeServer: (o) => {
-        at = { search: process.env.PARALLEL_API_KEY, moved: process.env.AMICUS_ENGINE_PARALLEL_KEY, apiKey: o.config.provider.lab.options.apiKey };
+        at = { search: process.env.PARALLEL_API_KEY, moved: process.env.AMICUS_ENGINE_PARALLEL_API_KEY, apiKey: o.config.provider.lab.options.apiKey };
         return mockCreateOpencodeServer();
       } });
-      expect([process.env.PARALLEL_API_KEY, process.env.AMICUS_ENGINE_PARALLEL_KEY]).toEqual(['fake-lab-token', undefined]);
+      expect([process.env.PARALLEL_API_KEY, process.env.AMICUS_ENGINE_PARALLEL_API_KEY]).toEqual(['fake-lab-token', undefined]);
     } finally {
       if (before === undefined) { delete process.env.PARALLEL_API_KEY; } else { process.env.PARALLEL_API_KEY = before; }
     }
-    expect(at).toEqual({ search: undefined, moved: 'fake-lab-token', apiKey: '{env:AMICUS_ENGINE_PARALLEL_KEY}' });
+    expect(at).toEqual({ search: undefined, moved: 'fake-lab-token', apiKey: '{env:AMICUS_ENGINE_PARALLEL_API_KEY}' });
   });
 
   // Named mutant "ALWAYSSEARCH": drop the agentsMaySearch condition; both rows go red.

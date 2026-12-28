@@ -53,7 +53,7 @@ test('a local provider named parallel, with its key elsewhere: the setup window,
   });
 });
 test.each([['exa', 'Exa'], [null, 'the search service']])('service %p: the count and the reason, no key advice', (service, name) => {
-  expect(line(run(service, row(2)))).toBe(`Note: 2 web searches were refused for too many requests — ${name} answered with the code 429. The seats worked without those results.\n`);
+  expect(line(run(service, row(2)))).toBe(`Note: 2 web searches were refused for too many requests — ${name} takes only so many. The seats worked without those results.\n`);
 });
 test('under --agent the run has no service: the setting is not read afresh', () => {
   const note = searchLimitedNote({ agent: 'Build', seatTools: [], webSearch: null, sources: [row(1)] }, {});

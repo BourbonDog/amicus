@@ -592,7 +592,9 @@ you have a local provider named `parallel`, because `amicus key parallel` is the
 - **Your environment wins.** If `PARALLEL_API_KEY` is set there, that key is used, not the saved one.
   This includes a key you set there for other work: searches use it and are billed to its account.
 - **A local provider can hold the name.** One named `parallel` that you set up with an earlier version keeps
-  its own key under `PARALLEL_API_KEY`. amicus does not send that key to Parallel. While it is there, a
+  its own key under `PARALLEL_API_KEY`. amicus does not send that key to Parallel. If you also set
+  `PARALLEL_API_KEY` in your environment, that value goes to the provider, even if you meant it for search;
+  `amicus doctor` says so. While the provider holds the name, a
   search key can be neither saved nor removed, and amicus says which provider holds the name. To free the name, run `amicus key <id> --remove`, then
   `amicus key <id> <its key>`. While `config.json` cannot be read, amicus cannot tell whose key it is, so it
   does not save, remove, show or use a Parallel key, and says that the config could not be read.

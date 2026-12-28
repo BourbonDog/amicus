@@ -68,11 +68,18 @@ function holdReleasedKey(value) { RELEASED_KEYS.add(value); }
 /** What a shell can leave around a key (`set X="…"`). It is not part of the key, and in a log line it is half of an escape. */
 const EDGES = /^[\s"'\\]+|[\s"'\\]+$/g;
 
-/** A key as a pattern: every character that is not a letter or digit also percent-encoded, once or more often. */
+/**
+ * A key as a pattern: every character that is not a letter or digit also percent-encoded, once or more often, or with the
+ * backslashes JSON puts before it (a log line is masked as finished JSON). A run of backslashes is one part of the pattern,
+ * so that two neighbours never compete for the same ones.
+ * Named mutant "ESCAPEDINSIDE": drop both backslash parts; reddens tests/utils/redact-provider-error.test.js "H4b ...".
+ */
 function spellings(key) {
-  return key.replace(/[^A-Za-z0-9]/gu, (c) => {
+  return key.replace(/\\+|[^A-Za-z0-9\\]/gu, (c, offset) => {
+    if (c[0] === '\\') { return '(?:\\\\|%(?:25)*5c)+'; }
     const encoded = [...Buffer.from(c)].map((byte) => `%(?:25)*${byte.toString(16).padStart(2, '0')}`).join('');
-    return `(?:${c.replace(/[\\^$.*+?()[\]{}|/-]/, '\\$&')}|${encoded})`;
+    const escapes = offset && key[offset - 1] !== '\\' ? '\\\\*' : '';
+    return `(?:${escapes}${c.replace(/[\\^$.*+?()[\]{}|/-]/, '\\$&')}|${encoded})`;
   });
 }
 

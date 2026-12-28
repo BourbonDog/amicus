@@ -58,10 +58,18 @@ function heldKeyProblem(service, id) {
     `To free it, run: amicus key ${id} --remove, then: amicus key ${id} <its key>. Or remove the provider: amicus provider remove ${id}`;
 }
 
-/** @param {string} name a local provider's `apiKeyEnv` @returns {string} the name its key has inside the engine: never one a search service reads */
+/**
+ * One name per spelling: outside Windows PARALLEL_API_KEY and parallel_api_key are two variables, and can hold two providers' keys.
+ * Named mutant "ONEENGINENAME": one name for both; reddens tests/utils/web-search.test.js "two providers, two spellings ...".
+ * @param {string} name a local provider's `apiKeyEnv` @returns {string} the name its key has inside the engine: never one a search service reads
+ */
 function engineKeyName(name) {
-  const service = serviceOfVar(name);
-  return service ? `AMICUS_ENGINE_${service.toUpperCase()}_KEY` : name;
+  return serviceOfVar(name) ? `AMICUS_ENGINE_${name}` : name;
+}
+
+/** The names under which .env can hold a local provider's key: its own, and the one a search service reads when it differs only in case. @param {string} name its `apiKeyEnv` @returns {string[]} */
+function keyLinesOf(name) {
+  return [...new Set([name, SERVICE_KEY_VARS[serviceOfVar(name)] || name])];
 }
 
 /**
@@ -74,11 +82,11 @@ function engineKeyName(name) {
  */
 function heldKeyVars({ config, problem } = readAmicusConfig(), env = process.env) {
   const vars = {};
-  const providers = config && config.providers;
-  for (const [service, name] of Object.entries(SERVICE_KEY_VARS)) {
-    const holder = keyHolder(providers, service);
-    if (problem) { vars[name] = undefined; }
-    if (holder) { vars[engineKeyName(name)] = env[providers[holder].apiKeyEnv]; vars[name] = undefined; }
+  if (problem) { for (const name of Object.values(SERVICE_KEY_VARS)) { vars[name] = undefined; } }
+  for (const entry of Object.values((config && config.providers) || {})) {
+    const name = entry && entry.apiKeyEnv;
+    const service = serviceOfVar(name);
+    if (service) { vars[engineKeyName(name)] = env[name]; vars[SERVICE_KEY_VARS[service]] = undefined; }
   }
   return vars;
 }
@@ -222,6 +230,6 @@ function webSearchRefusal(resolved, configPath) {
 
 module.exports = {
   WEB_SEARCH_CONFIG_KEY, SERVICE_KEY_VARS, resolveWebSearch, agentsMaySearch, withWebSearchVars,
-  readAmicusConfig, serviceOfVar, keyHolder, heldKeyProblem, heldKeyVars, engineKeyName,
+  readAmicusConfig, serviceOfVar, keyHolder, heldKeyProblem, heldKeyVars, engineKeyName, keyLinesOf,
   webSearchNotice, webSearchOffNotice, webSearchRefusal, webSearchKeyNote, offReason,
 };

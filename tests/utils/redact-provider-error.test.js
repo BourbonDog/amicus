@@ -518,6 +518,26 @@ describe('the keys this process holds (issue 377)', () => {
     expect(redactProviderError('letters+with/marks=(and)xx$')).toBe('letters+with/marks=(and)xx$');
   });
 
+  // Named mutant "ESCAPEDINSIDE". The logger masks finished JSON, and an error can quote JSON inside JSON.
+  test.each(['made"up-key-letters', 'made\\up-key-letters', 'made\\"up-key-letters', 'made\\\\up/key"letters', '/made-up\\-key"x'])('H4b %j is masked as it is, and escaped inside JSON, once or twice', (key) => {
+    process.env.EXA_API_KEY = key;
+    const text = `a ${key} b`;
+    expect(redactProviderError(text)).toBe('a <redacted> b');
+    expect(redactProviderError(`a ${encodeURIComponent(key)} b`)).toBe('a <redacted> b');
+    const once = redactProviderError(JSON.stringify({ msg: text, next: 1 }));
+    expect(JSON.parse(once)).toEqual({ msg: 'a <redacted> b', next: 1 });
+    const twice = redactProviderError(JSON.stringify({ body: JSON.stringify({ msg: text }) }));
+    expect(JSON.parse(JSON.parse(twice).body)).toEqual({ msg: 'a <redacted> b' });
+    expect(redactProviderError('made up key letters')).toBe('made up key letters');
+  });
+
+  test('H4c a key full of backslashes and quotes stays fast on hostile text', () => {
+    process.env.EXA_API_KEY = `a${'\\"'.repeat(20)}${'\\\\/'.repeat(20)}z`;
+    const start = Date.now();
+    for (const run of ['\\', '\\"', 'a\\"', '\\\\/', 'a\\']) { redactProviderError(`a${run.repeat(300 * 1024 / run.length)}`); }
+    expect(Date.now() - start).toBeLessThan(6000);
+  });
+
   test('H5 short and placeholder values are not masked; spaces around a value are not part of it', () => {
     process.env.EXA_API_KEY = 'not-needed1'; // 11
     process.env.OPENAI_API_KEY = '   ';
