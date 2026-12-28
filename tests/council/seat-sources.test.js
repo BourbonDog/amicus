@@ -306,6 +306,13 @@ describe('a rebuilt verdict keeps the sources of the run folder\'s own verdict.j
     expect(priorSourcesOpts(tmp, undefined)).toEqual({ sources: ROWS });
     expect(priorSourcesOpts(tmp, 'other')).toEqual({});
   });
+  // Issue 377: the reader marks come back with a rebuilt verdict's rows.
+  test('priorSourcesOpts and seatSourcesOf keep the page reader\'s marks', () => {
+    const marked = { searches: { ok: 0, failed: 0 }, pages: [{ url: 'https://a.org/x', status: 'opened', by: 'parallel' }], cited: [], readerLimited: { firecrawl: 2 } };
+    const [row] = seatSourcesOf({ seatTools: ['webfetch'] }, [{ model: 'm', seat: { id: 'gemini', alias: 'gemini' }, text: '', leg: { sources: marked } }]);
+    expect(row).toStrictEqual({ seat: 'gemini', ...marked });
+    expect(priorSourcesOpts(prior({ runId: 'r', sources: [row] }), 'r')).toStrictEqual({ sources: [row] });
+  });
   test('priorSourcesOpts: a row that is malformed or names no seat is dropped; nothing usable is no key', () => {
     const bad = [null, 'x', { seat: 'gpt' }, { ...SOURCES }, { seat: 'gpt', ...SOURCES, cited: [{ url: 'javascript:x', seen: 'none' }] }];
     expect(priorSourcesOpts(prior({ runId: 'r', sources: [...bad, { ...ROWS[0], extra: 1 }] }), 'r')).toEqual({ sources: ROWS });

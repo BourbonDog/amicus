@@ -53,6 +53,7 @@ src/
 │   ├── ledger.js
 │   ├── output-truncated-note.js
 │   ├── outside-run-hint.js
+│   ├── page-reader-note.js
 │   ├── parse-stage2.js
 │   ├── peer-split.js
 │   ├── presets-cli.js
@@ -436,6 +437,7 @@ src/
 │   ├── session-path.js  # Session path resolution.
 │   ├── session-status.js  # #202: render the engine's SESSION STATUS as a clause on a leg's death report.
 │   ├── shared-server.js
+│   ├── sources-record.js  # The shape of a `sources` record: its page rows, the page reader's marks (issue 377) and the check of one read back from
 │   ├── spend-ledger.js
 │   ├── start-helpers.js  # Start Command Helpers
 │   ├── test-write-guard.js  # Inside a test run, refuse a write into the REAL user's amicus folders that the process record
@@ -767,6 +769,7 @@ evals/
 | `council/ledger.js` |  | `buildLedgerRows()`, `appendRun()`, `deriveReliability()`, `buildStatsDoc()`, `LEDGER_FILE` |
 | `council/output-truncated-note.js` |  | `truncatedReviewNote()` |
 | `council/outside-run-hint.js` |  | `outsideRunNotice()`, `outsideRunHint()`, `outsideRunHintField()`, `outsideRunHintForId()`, `isSafeDisplayDir()` |
+| `council/page-reader-note.js` |  | `pageReaderNote()` |
 | `council/parse-stage2.js` |  | `parseJudgeOutput()`, `parseChairVerdict()`, `CHAIR_VERDICTS`, `JUDGE_VERDICTS`, `parseChairAnswer()` |
 | `council/peer-split.js` |  | `peersOf()`, `unattributedPeerDrops()` |
 | `council/presets-cli.js` |  | `runSave()`, `runList()`, `runShow()` |
@@ -816,13 +819,13 @@ evals/
 | `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `runTextBlock()`, `sanitizeRunText()`, `escapeJsonText()`, `terminalJson()` |
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
-| `council/search-limited-note.js` |  | `searchLimitedNote()` |
+| `council/search-limited-note.js` |  | `searchLimitedNote()`, `keyState()`, `howToAdd()` |
 | `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCE_NEUTRAL()`, `treeSeatSentence()`, `treeSourceOf()`, `TREE_TOOL_IDS`, `seatDirectory()` |
 | `council/seat-sources.js` | One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379). | `seatSourcesOf()`, `recordSeatSources()`, `judgeSourcesSection()`, `chairSourcesSection()`, `priorSourcesOpts()` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
 | `council/seat-web-search.js` | Whether THIS council run's seats may search the web (#376, #375), and whether pages they cannot open may go to an | `hasHostedModel()`, `settleWebSearch()`, `webSearchLine()`, `webSearchRecord()`, `mcpWebSearch()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
-| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `describeSources()`, `plural()` |
+| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `READERS`, `describeSources()`, `plural()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
@@ -1131,6 +1134,7 @@ evals/
 | `utils/session-path.js` | Session path resolution. | `safeSessionDir()`, `safeSessionDirUnder()`, `sessionOwnerProject()`, `sessionOwnerAndDir()` |
 | `utils/session-status.js` | #202: render the engine's SESSION STATUS as a clause on a leg's death report. | `formatSessionStatusSuffix()`, `probeUnknown()`, `isProbeOutcome()`, `isRenderableStatus()`, `MAX_STATUS_MESSAGE_CHARS` |
 | `utils/shared-server.js` |  | `SharedServerManager()` |
+| `utils/sources-record.js` | The shape of a `sources` record: its page rows, the page reader's marks (issue 377) and the check of one read back from | `SEEN`, `MEDIA_TYPE`, `READERS`, `parsed()`, `cleaned()` |
 | `utils/spend-ledger.js` |  | `appendSpend()`, `readSpendRows()`, `SPEND_LEDGER_FILE`, `SPEND_LEDGER_SCHEMA_VERSION` |
 | `utils/start-helpers.js` | Start Command Helpers | `resolveLaunchModel()`, `deriveAlias()`, `maybeOfferProviderDefaults()` |
 | `utils/test-write-guard.js` | Inside a test run, refuse a write into the REAL user's amicus folders that the process record | `realDefaultFolders()`, `isTestWriteToRealUserFolder()` |

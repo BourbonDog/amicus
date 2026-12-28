@@ -78,6 +78,30 @@ test('from the engine\'s messages to the judges, the chair, run.json and both re
   for (const doc of [JSON.stringify(row), md, html, sectionOf(read('chair-packet.md'))]) { expect(doc).not.toContain('sup3rs3cret'); }
 });
 
+// Issue 377: a page an outside reader read, as the page reader's plugin marks it. The judges' and chair's sections list
+// opened pages only beside an unrecorded citation (seat-sources.test.js), in these same words.
+test('a rescued page: in the record, both reports, and one note', async () => {
+  const errs = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  const rescued = [{ id: 'prt_r', type: 'tool', callID: 'r', ...opened('https://blocked.org/a', { title: 'https://blocked.org/a (text/markdown)',
+    metadata: { truncated: false, readBy: 'firecrawl', why: 'the page answered 403' } }) }];
+  const script = { ...happyScript(), 'abc123-s1': (opts) => okWave(opts.models.map(m => ({ ...mkLeg(m, review(m)), ...riderOf(review(m), rescued) }))),
+    'abc123-ch1': () => okWave([mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged')]) };
+  const runDir = path.join(tmp, 'rescued');
+  const { exitCode } = await runCouncil(baseOptions(tmp, { intent: 'task', runDir }), { launchers: scriptedLaunchers(script), appendRunFn: jest.fn(),
+    statsFn: () => [], installSignalAbortFn: () => () => {}, listEngineToolIdsFn: async () => ['webfetch', 'websearch'] });
+  errs.mockRestore();
+  expect(exitCode).toBe(0);
+  const read = (f) => fs.readFileSync(path.join(runDir, f), 'utf-8');
+  const verdict = JSON.parse(read('verdict.json'));
+  const words = 'https://blocked.org/a (read through Firecrawl, 1,500 characters)';
+  expect(verdict.sources[0].pages[0].by).toBe('firecrawl');
+  for (const doc of [buildReport({ verdict }, { format: 'md' }).replace(/`/g, ''), read('report.html')]) { expect(doc).toContain(words); }
+  const notes = verdict.degrades.filter(d => d.channel.startsWith('page-reader'));
+  expect(notes).toEqual([expect.objectContaining({ kind: 'info', channel: 'page-reader', data: { read: { firecrawl: 3 } } })]);
+  expect(JSON.parse(read('run.json')).degrades.filter(d => d.channel === 'page-reader')).toEqual(notes);
+  expect(JSON.stringify(notes)).not.toContain('blocked.org');
+});
+
 // Issue 377. The refusals as the engine words them: Parallel's as the call's error, Exa's as a finished call's text.
 describe('searches refused for too many requests', () => {
   const refused = (n) => Array.from({ length: n }, (_, i) => ({ id: `prt_l${i}`, type: 'tool', callID: `l${i}`, tool: 'websearch',

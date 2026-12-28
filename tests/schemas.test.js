@@ -292,6 +292,20 @@ describe('published result-family schemas validate real builder output (v4.0 §7
     }
   });
 
+  // Issue 377, the page reader's marks. All four schemas that describe a page row declare them.
+  test('a page\'s reader and a record\'s reader refusals are declared, and a wrong one is rejected', () => {
+    const load = (n) => require(`../schemas/${n}.schema.json`);
+    const blocks = [load('run').properties.sources, load('wave').properties.legs.items.properties.sources,
+      load('council-run').properties.sources.items, load('council-verdict').properties.sources.items];
+    for (const block of blocks) {
+      const validate = new Ajv2020({ strict: false }).compile(block);
+      const doc = { seat: 's', searches: { ok: 0, failed: 0 }, pages: [{ url: 'https://a.org/x', status: 'opened', by: 'firecrawl' }], cited: [], readerLimited: { parallel: 1 } };
+      expectValid(validate, doc);
+      expect(validate({ ...doc, pages: [{ ...doc.pages[0], by: 'tavily' }] })).toBe(false);
+      for (const readerLimited of [{ parallel: 0 }, { tavily: 1 }, {}]) { expect(validate({ ...doc, readerLimited })).toBe(false); }
+    }
+  });
+
   test('abort.schema.json accepts buildAbortResult output', () => {
     expectValid(compile('abort'), buildAbortResult({ scope: 'session', taskId: 't1', aborted: ['t1'] }));
     expectValid(compile('abort'), buildAbortResult({ scope: 'all', taskId: null, aborted: [] }));
