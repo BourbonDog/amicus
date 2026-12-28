@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const https = require('https');
-const { evaluateWebSearch } = require('../src/utils/doctor-web-search-check');
+const { evaluateWebSearch, evaluatePageReader } = require('../src/utils/doctor-web-search-check');
 const { makeBaseDeps } = require('./helpers/doctor-base-deps');
 
 const KEY = 'made-up-key-of-letters';
@@ -66,11 +66,45 @@ test.each([
   expect(row({}, text)).toMatchObject({ status: 'warn', message: `off: ${problem}`, hint: expect.stringContaining(path.join(dir, 'config.json')) });
 });
 
+describe('the Page reader row', () => {
+  const reader = (env, doc) => {
+    if (doc !== undefined) { fs.writeFileSync(path.join(dir, 'config.json'), typeof doc === 'string' ? doc : JSON.stringify(doc)); }
+    return evaluatePageReader({ env, getConfigDir: () => dir });
+  };
+  const NONE = 'no key: free, with a daily limit';
+
+  test.each([
+    ['nothing set', {}, undefined, `Parallel and Firecrawl; Firecrawl ${NONE}`],
+    ['a Firecrawl key', { FIRECRAWL_API_KEY: KEY }, undefined, 'Parallel and Firecrawl; Firecrawl with your key'],
+    ['firecrawl only', {}, { pageReader: 'firecrawl' }, `Firecrawl only; Firecrawl ${NONE}`],
+    ['parallel only', {}, { pageReader: 'parallel' }, 'Parallel only'],
+    ['off', {}, { pageReader: false }, 'off ("pageReader" is off in the amicus config)'],
+    ['following search off', {}, { webSearch: 'off' }, 'off (it follows web search, which is off ("webSearch" is off in the amicus config))'],
+  ])('%s is ok', (_label, env, doc, message) => {
+    const got = reader(env, doc);
+    expect(got).toEqual({ id: 'page-reader', name: 'Page reader', status: 'ok', message, hint: null });
+    expect(JSON.stringify(got)).not.toContain(KEY.slice(0, 8));
+  });
+
+  test('a local provider\'s key under FIRECRAWL_API_KEY is not a Firecrawl key, and the row says so', () => {
+    const got = reader({ FIRECRAWL_API_KEY: KEY }, { providers: { lab: { apiKeyEnv: 'FIRECRAWL_API_KEY' } } });
+    expect(got.message).toBe(`Parallel and Firecrawl; Firecrawl ${NONE}. FIRECRAWL_API_KEY is set, but amicus takes it for the key of local provider 'lab' and does not use it for the page reader`);
+  });
+
+  test.each([
+    ['a bad value', { pageReader: 'tavily' }, 'pageReader in the amicus config must be "auto", "parallel", "firecrawl" or "off"'],
+    ['a broken file', '{', 'the amicus config could not be read'],
+  ])('%s: a warning that names the file to fix', (_label, doc, problem) => {
+    expect(reader({}, doc)).toMatchObject({ status: 'warn', message: `off: ${problem}`, hint: expect.stringContaining(path.join(dir, 'config.json')) });
+  });
+});
+
 test('doctor shows the row, and it asks nothing of the network', async () => {
   const request = jest.spyOn(https, 'request');
   const { runDoctorChecks } = require('../src/cli-handlers-doctor');
   const rows = await runDoctorChecks(makeBaseDeps({ getConfigDir: () => dir }));
   expect(rows.filter((r) => r.id === 'web-search')).toEqual([expect.objectContaining({ name: 'Web search', status: 'ok' })]);
+  expect(rows.filter((r) => r.id === 'page-reader')).toEqual([expect.objectContaining({ name: 'Page reader', status: 'ok' })]);
   expect(rows.map((r) => r.id)).toContain('anthropic-base-url');
   expect(request).not.toHaveBeenCalled();
 });

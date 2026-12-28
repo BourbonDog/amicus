@@ -25,6 +25,7 @@ beforeEach(() => {
   realEnv = process.env;
   process.env = { ...realEnv, AMICUS_ENV_DIR: tmp, AMICUS_CONFIG_DIR: tmp };
   delete process.env[VAR];
+  delete process.env.FIRECRAWL_API_KEY;
   expect(getEnvPath()).toBe(path.join(tmp, '.env'));
 });
 afterEach(() => {
@@ -34,8 +35,10 @@ afterEach(() => {
 });
 const file = () => fs.readFileSync(path.join(tmp, '.env'), 'utf-8');
 
-test('the list is Parallel alone, and frozen', () => {
-  expect(SERVICE_KEYS).toEqual({ parallel: { envVar: VAR, label: 'Parallel (web search)', keysUrl: 'https://platform.parallel.ai' } });
+test('the list is Parallel and Firecrawl, and frozen', () => {
+  expect(SERVICE_KEYS).toEqual({ parallel: { envVar: VAR, label: 'Parallel (web search)', keysUrl: 'https://platform.parallel.ai' },
+    firecrawl: { envVar: 'FIRECRAWL_API_KEY', label: 'Firecrawl (page reader)', keysUrl: 'https://www.firecrawl.dev/app/api-keys' } });
+  expect(Object.isFrozen(SERVICE_KEYS.firecrawl)).toBe(true);
   expect(Object.isFrozen(SERVICE_KEYS) && Object.isFrozen(SERVICE_KEYS.parallel)).toBe(true);
 });
 
@@ -92,7 +95,7 @@ describe('the store', () => {
     expect(serviceKeyHolder('parallel')).toBe('lab');
     expect(saveServiceKey('parallel', KEY)).toEqual(refused);
     expect(removeServiceKey('parallel')).toEqual(refused);
-    expect(readServiceKeyHints()).toEqual({ parallel: false });
+    expect(readServiceKeyHints()).toEqual({ parallel: false, firecrawl: false });
     expect([file(), process.env[VAR]]).toEqual([`${VAR}=fake-lab-token\n`, 'fake-lab-token']);
   });
 
@@ -115,10 +118,10 @@ describe('the store', () => {
 
 describe('readServiceKeyHints', () => {
   test('false with no key, masked with one, and the file wins over the environment', () => {
-    expect(readServiceKeyHints()).toEqual({ parallel: false });
+    expect(readServiceKeyHints()).toEqual({ parallel: false, firecrawl: false });
     process.env[VAR] = 'env-key1-hidden';
-    expect(readServiceKeyHints()).toEqual({ parallel: 'env-key1•••••••' });
-    expect(readServiceKeyHints(new Map([[VAR, KEY]]))).toEqual({ parallel: `made-up-${'•'.repeat(12)}` });
+    expect(readServiceKeyHints()).toEqual({ parallel: 'env-key1•••••••', firecrawl: false });
+    expect(readServiceKeyHints(new Map([[VAR, KEY]]))).toEqual({ parallel: `made-up-${'•'.repeat(12)}`, firecrawl: false });
   });
 });
 
@@ -140,6 +143,20 @@ describe('validateServiceKey: one free initialize request', () => {
     });
     return calls;
   }
+
+  // The team's credit balance: it reads no page, so it uses no credit.
+  test('asks api.firecrawl.dev for the credit balance, a GET with the key in a header', async () => {
+    const calls = [];
+    jest.spyOn(https, 'get').mockImplementation((url, opts, cb) => {
+      calls.push({ url, ...opts });
+      const res = Object.assign(new EventEmitter(), { statusCode: 401, destroy: jest.fn() });
+      process.nextTick(() => { cb(res); res.emit('end'); });
+      return Object.assign(new EventEmitter(), { setTimeout: () => {}, destroy: jest.fn(), end: () => {} });
+    });
+    const fc = `fc-${'0'.repeat(32)}`;
+    await expect(validateServiceKey('firecrawl', fc)).resolves.toMatchObject({ valid: false, status: 401, keyRejected: true });
+    expect(calls).toEqual([{ url: 'https://api.firecrawl.dev/v2/team/credit-usage', method: 'GET', headers: { Authorization: `Bearer ${fc}` } }]);
+  });
 
   test('asks search.parallel.ai with the key in a header, and says nothing about the user', async () => {
     const call = mockRequest(200);

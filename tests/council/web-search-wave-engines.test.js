@@ -56,7 +56,7 @@ test('every per-wave engine is handed the settled variables; run.json never hold
   for (const [o] of mockRunFanout.mock.calls) {
     expect(o).not.toHaveProperty('server');
     expect(o.serverAgents['council-seat'].tools.websearch).toBe(true);
-    expect(o.webSearchVars).toEqual({ OPENCODE_ENABLE_PARALLEL: '1' });
+    expect(o.webSearchVars).toEqual({ OPENCODE_ENABLE_PARALLEL: '1', AMICUS_PAGE_READER: 'auto' });
   }
   expect(run.webSearch).toBe('parallel');
   expect(JSON.stringify(run)).not.toContain('OPENCODE_');

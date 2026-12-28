@@ -13,7 +13,9 @@ const Ajv2020 = require('ajv/dist/2020');
 const { runCouncil } = require('../../src/council/run');
 const { seatToolsGate } = require('../../src/council/tree-fallback');
 const { preflightSeatTools, validateSeatToolsAgainstEngine } = require('../../src/council/run-seat-tools');
-const { hasHostedModel, settleWebSearch } = require('../../src/council/seat-web-search');
+const { hasHostedModel, settleWebSearch, mcpWebSearch } = require('../../src/council/seat-web-search');
+const { pageReaderNotice, pageReaderOffNotice } = require('../../src/utils/page-reader-setting');
+const { resolveWebSearch } = require('../../src/utils/web-search');
 const st = require('../../src/council/seat-tools');
 const { handleCouncilRunTool } = require('../../src/mcp-council-run');
 const { getConfigPath } = require('../../src/utils/config');
@@ -26,6 +28,9 @@ const OLLAMA = { ollama: { type: 'openai-compatible', baseURL: 'http://127.0.0.1
 const LOCAL_ALIASES = { gemini: 'ollama/a', gpt: 'ollama/b', qwen: 'ollama/c', deepseek: 'ollama/d' };
 const ALL_LOCAL = { providers: OLLAMA, aliases: LOCAL_ALIASES };
 const PARALLEL = () => webSearchNotice('parallel', getConfigPath());
+const READER = (setting = 'auto') => pageReaderNotice(setting, getConfigPath());
+/** The MCP tool's one block when search and the page reader are both on. */
+const BOTH = () => `${PARALLEL()}\n${READER()}`;
 
 let tmp; let errs;
 beforeEach(() => {
@@ -203,7 +208,8 @@ describe('a task run whose models are all local', () => {
   });
   test('a run settled as not searching carries no search variables', () => {
     writeConfig(ALL_LOCAL);
-    expect(settleWebSearch({ models: ['ollama/a', 'ollama/b'], chair: 'ollama/c' })).toEqual({ service: null, problem: null, vars: {} });
+    expect(settleWebSearch({ models: ['ollama/a', 'ollama/b'], chair: 'ollama/c' }))
+      .toEqual({ service: null, problem: null, vars: {}, pageReader: null, pageReaderProblem: null });
   });
   test('typed websearch: search is on', async () => { writeConfig(ALL_LOCAL); await searches({ tools: ['websearch'] }); });
   test('one hosted chair with local seats: search is on', async () => {
@@ -303,7 +309,8 @@ describe('the gate, with the search variables each engine is spawned with', () =
     expect(review.spawned).toEqual([{}]);
     const task = harness({ intent: 'task' }, async () => ['webfetch', 'websearch']);
     expect((await seatToolsGate(task.o, task.deps, quiet)).error).toBeNull();
-    expect(task.o.webSearch).toEqual({ service: 'parallel', problem: null, vars: { OPENCODE_ENABLE_PARALLEL: '1' } });
+    expect(task.o.webSearch).toEqual({ service: 'parallel', problem: null, pageReader: 'auto', pageReaderProblem: null,
+      vars: { OPENCODE_ENABLE_PARALLEL: '1', AMICUS_PAGE_READER: 'auto' } });
     expect(task.spawned).toEqual([{ OPENCODE_ENABLE_PARALLEL: '1' }]);
     expect(task.servers[0]['council-seat'].tools).toEqual({ '*': false, webfetch: true, websearch: true });
     expect(task.servers[0]['council-support'].tools).toEqual({ '*': false });
@@ -364,7 +371,7 @@ describe('the MCP door', () => {
     expect(res.isError).toBeUndefined();
     expect(spawned).toHaveLength(1);
     expect(spawned[0]).not.toContain('--tools');
-    expect(lines).toEqual([PARALLEL()]);
+    expect(lines).toEqual([BOTH()]);
   });
 
   test('a review run says nothing; with typed websearch it carries the line', async () => {
@@ -393,7 +400,7 @@ describe('the MCP door', () => {
     writeConfig({ ...ALL_LOCAL, councils: { home: ['gemini', 'gpt'] } });
     expect((await call({ intent: 'task' })).lines).toEqual([]);
     expect((await call({ intent: 'task', models: undefined, council: 'home' })).lines).toEqual([]);
-    expect((await call({ intent: 'task', models: undefined, council: 'home', chair: 'opus' })).lines).toEqual([PARALLEL()]);
+    expect((await call({ intent: 'task', models: undefined, council: 'home', chair: 'opus' })).lines).toEqual([BOTH()]);
   });
 });
 
@@ -403,4 +410,93 @@ test('the run schema takes the two services and nothing else', () => {
   expect(validate({ webSearch: 'parallel' })).toBe(true);
   expect(validate({ webSearch: 'exa' })).toBe(true);
   expect(validate({ webSearch: 'google' })).toBe(false);
+});
+
+// Issue 377, second half: the backup page reader's setting, through both doors.
+describe('the page reader', () => {
+  const task = async (config, extra = {}) => {
+    if (config) { writeConfig(config); }
+    const { exitCode, run } = await council({ intent: 'task', ...extra });
+    expect(exitCode).toBe(0);
+    const told = errs.mock.calls.map((c) => String(c[0])).join('').split('\n').filter((l) => /page reader|seat opens fails/.test(l));
+    return { run, told };
+  };
+  const door = (extra = {}) => mcpWebSearch({ intent: 'task', tools: [], models: ['gemini', 'gpt'], chair: 'deepseek', ...extra }).line;
+  const readerLines = (line) => (line || '').split('\n').filter((l) => /page reader|seat opens fails/.test(l));
+
+  test('the notice names who gets the address, and only the reader that was chosen', () => {
+    expect(pageReaderNotice('auto', 'C')).toBe('Notice: when a page a seat opens fails, is nearly empty or is a PDF, its address goes to '
+      + 'Parallel (search.parallel.ai) and Firecrawl (mcp.firecrawl.dev), which return the text. To turn this off, set "pageReader": "off" in C.');
+    expect(pageReaderNotice('parallel', 'C')).toContain('goes to Parallel (search.parallel.ai), which returns the text.');
+    expect(pageReaderNotice('parallel', 'C')).not.toContain('Firecrawl');
+    expect(pageReaderNotice('firecrawl', 'C')).not.toContain('Parallel');
+  });
+
+  test.each([
+    ['nothing set', null, 'auto'],
+    ['auto with search off', { webSearch: 'off', pageReader: 'auto' }, 'auto'],
+    ['parallel', { pageReader: 'parallel' }, 'parallel'],
+    ['firecrawl with search off', { webSearch: 'off', pageReader: 'firecrawl' }, 'firecrawl'],
+    ['an explicit value on an all-local council', { ...ALL_LOCAL, pageReader: 'auto' }, 'auto'],
+  ])('%s: recorded, announced once, and in the engine variables', async (_label, config, setting) => {
+    const { run, told } = await task(config);
+    expect(run.pageReader).toBe(setting);
+    expect(told).toEqual([READER(setting)]);
+    expect(readerLines(door())).toEqual([READER(setting)]);
+    expect(settleWebSearch({ models: ['gemini', 'gpt'], chair: 'deepseek' }).vars.AMICUS_PAGE_READER).toBe(setting);
+  });
+
+  test.each([
+    ['off', { pageReader: 'off' }],
+    ['false', { pageReader: false }],
+    ['webSearch off, pageReader unset', { webSearch: 'off' }],
+    ['an all-local council', ALL_LOCAL],
+    ['a config that cannot be read', '{ "pageReader": "auto", }'],
+    ['an empty config file', ''],
+  ])('%s: no record, no line, no variable', async (_label, config) => {
+    writeConfig(config);
+    const { run, told } = await task(null);
+    expect(run).not.toHaveProperty('pageReader');
+    expect(told).toEqual([]);
+    expect(readerLines(door())).toEqual([]);
+    expect(settleWebSearch({ models: ['ollama/a'], chair: 'ollama/c' }).vars).not.toHaveProperty('AMICUS_PAGE_READER');
+  });
+
+  test('a bad value turns it off and both doors say so', async () => {
+    const line = pageReaderOffNotice('pageReader in the amicus config must be "auto", "parallel", "firecrawl" or "off"');
+    expect(line.startsWith('Notice: the page reader is off for this run: ')).toBe(true);
+    const { run, told } = await task({ pageReader: 'tavily' });
+    expect(run).not.toHaveProperty('pageReader');
+    expect(told).toEqual([line]);
+    expect(door()).toBe(`${PARALLEL()}\n${line}`);
+  });
+
+  // Named mutant "READERWITHOUTFETCH" (seat-web-search.js): drop the webfetch test in seatReader.
+  test('seats without webfetch: no record and no line, whatever the setting', async () => {
+    writeConfig({ pageReader: 'auto' });
+    const { run } = await council();
+    expect(run).not.toHaveProperty('pageReader');
+    expect(said().join()).not.toContain('seat opens');
+    expect(door({ intent: undefined })).toBeNull();
+    writeConfig({ pageReader: 'tavily' });
+    expect(door({ intent: 'review', tools: ['websearch'] })).toBe(PARALLEL());
+    expect(door({ intent: 'review', tools: ['webfetch'] })).toContain('page reader is off');
+  });
+
+  // `amicus start` and `amicus fanout` call resolveWebSearch and start their engine without settled variables.
+  // Named mutant "READERVARINRESOLVE": put AMICUS_PAGE_READER into resolveWebSearch's own vars.
+  test('an engine started outside a council never gets the variable', async () => {
+    writeConfig({ pageReader: 'auto' });
+    expect(resolveWebSearch().vars).not.toHaveProperty('AMICUS_PAGE_READER');
+    let seen;
+    await startServer({ agents: { build: { tools: { webfetch: true, websearch: true } } }, _hasOpencodeBinary: () => true,
+      _prepareEngine: async () => {}, _createClient: () => ({}),
+      _createOpencodeServer: async () => { seen = process.env.AMICUS_PAGE_READER; return { url: 'http://127.0.0.1:1', close: () => {} }; } });
+    expect(seen).toBeUndefined();
+  });
+
+  test('the run schema takes the three settings and nothing else', () => {
+    const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schemas', 'council-run.schema.json'), 'utf-8'));
+    expect(schema.properties.pageReader).toMatchObject({ enum: ['auto', 'parallel', 'firecrawl'] });
+  });
 });

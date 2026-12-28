@@ -755,10 +755,11 @@ Options for 'setup':
   key: `
 Usage for 'key':
   key <provider> <apikey>      Validate and save a model provider's key
-  key parallel <apikey>        Test and save your own Parallel key, for web search
-                               (if you have a local provider named parallel, use amicus setup)
-  key <provider>|parallel --remove   Remove a saved key
-  key                          List all configured providers, and the web search key
+  key parallel <apikey>        Test and save your own Parallel key, for web search and the page reader
+  key firecrawl <apikey>       Test and save your own Firecrawl key, for the page reader
+                               (if you have a local provider named parallel or firecrawl, use amicus setup)
+  key <provider>|parallel|firecrawl --remove   Remove a saved key
+  key                          List all configured providers, and the web search and page reader keys
 `,
   provider: `
 Options for 'provider':

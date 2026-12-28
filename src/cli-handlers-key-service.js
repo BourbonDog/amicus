@@ -1,5 +1,6 @@
 /**
- * `amicus key parallel` (save, or --remove), `amicus key exa` (why there is none), and the "Web search:" block of `amicus key` (issue 377).
+ * `amicus key parallel|firecrawl` (save, or --remove), `amicus key exa` (why there is none), and the "Web search and page
+ * reader:" block of `amicus key` (issue 377).
  * Split out of cli-handlers.js for its 300-line gate, as cli-handlers-key-local.js is.
  */
 'use strict';
@@ -16,16 +17,16 @@ const exaRefusal = () => [
   // With a local provider named `parallel` the command is about that provider, and would save the key as its own.
   // Named mutant "EXAADVICE": the command always; reddens tests/cli-key-service.test.js "beside a local provider named parallel ...".
   `To save a key for Parallel instead: ${require('./utils/local-providers').isLocalProvider('parallel')
-    ? 'amicus setup, under "Web search (optional)"' : 'amicus key parallel <key>'}`,
+    ? 'amicus setup, under "Web search and page reader (optional)"' : 'amicus key parallel <key>'}`,
 ].join('\n');
 
-/** Whether `amicus key <id>` is about a web search service: one amicus saves a key for, or Exa, which it explains. */
+/** Whether `amicus key <id>` is about a web service: one amicus saves a key for, or Exa, which it explains. */
 const isServiceKeyCommand = (id) => id === 'exa' || isServiceKey(id);
 
-/** @param {{parallel: string|false}} [hints] @returns {string[]} the lines `amicus key` ends with */
+/** @param {{parallel: string|false, firecrawl: string|false}} [hints] @returns {string[]} the lines `amicus key` ends with */
 function formatServiceKeyList(hints = readServiceKeyHints()) {
   const { problem, file } = readAmicusConfig();
-  return ['', 'Web search:', ...Object.entries(hints).map(([id, hint]) => {
+  return ['', 'Web search and page reader:', ...Object.entries(hints).map(([id, hint]) => {
     const holder = serviceKeyHolder(id);
     const unset = problem ? `✗  cannot tell: ${problem} (${file})`
       : `✗  not set${holder ? ` (local provider '${holder}' uses ${SERVICE_KEYS[id].envVar})` : ''}`;

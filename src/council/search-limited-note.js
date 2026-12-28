@@ -22,7 +22,7 @@ function reasonFor(service, hasKey) {
  */
 function howToAdd() {
   const where = require('../utils/local-providers').isLocalProvider('parallel')
-    ? '`amicus setup`, under "Web search (optional)"' : '`amicus key parallel <key>`'; // in backticks, or Markdown hides <key> in the report
+    ? '`amicus setup`, under "Web search and page reader (optional)"' : '`amicus key parallel <key>`'; // in backticks, or Markdown hides <key> in the report
   return `${where}, with a key from platform.parallel.ai`;
 }
 

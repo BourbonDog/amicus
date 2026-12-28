@@ -171,7 +171,7 @@ async function handleKey(args) {
   // 'constructor' as a known direct vendor and crash later in validateApiKey
   // instead of reporting Unknown provider (caught by this task's own test suite).
   if (!Object.prototype.hasOwnProperty.call(PROVIDER_ENV_MAP, provider)) {
-    console.error(`Error: Unknown provider "${provider}". Known providers: ${Object.keys(PROVIDER_ENV_MAP).join(', ')}. Web search key: parallel`);
+    console.error(`Error: Unknown provider "${provider}". Known providers: ${Object.keys(PROVIDER_ENV_MAP).join(', ')}. Web search and page reader keys: parallel, firecrawl`);
     process.exit(1);
   }
 

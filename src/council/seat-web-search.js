@@ -1,11 +1,13 @@
 /**
  * @module council/seat-web-search
- * Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this
- * module applies it to a run. Both doors decide here, so the CLI's line and the MCP tool's cannot disagree.
+ * Whether THIS council run's seats may search the web (#376, #375), and whether pages they cannot open may go to an
+ * outside reader (#377). The settings themselves are utils/web-search.js's and utils/page-reader-setting.js's; this
+ * module applies them to a run. Both doors decide here, so the CLI's line and the MCP tool's cannot disagree.
  */
 'use strict';
 
-const { resolveWebSearch, webSearchNotice, webSearchOffNotice, webSearchRefusal } = require('../utils/web-search');
+const { resolveWebSearch, readAmicusConfig, webSearchNotice, webSearchOffNotice, webSearchRefusal } = require('../utils/web-search');
+const { resolvePageReader, pageReaderNotice, pageReaderOffNotice } = require('../utils/page-reader-setting');
 const { getConfigPath, getEffectiveAliases, loadConfig } = require('../utils/config');
 const { listCuratedRoutes } = require('../utils/curated-models');
 const { readCache } = require('../utils/model-catalog');
@@ -46,21 +48,28 @@ function hasHostedModel({ models, critic, chair }) {
 }
 
 /**
- * The run's search service, or the refusal of a typed `websearch` that cannot be had. Reads the setting once: `vars`
- * (never written to run.json) go to every engine the run starts, so a setting changed mid-run cannot split them.
+ * The run's search service and page reader, or the refusal of a typed `websearch` that cannot be had. Reads the config
+ * once: `vars` (never written to run.json) go to every engine the run starts, so a setting changed mid-run cannot split
+ * them. The seats' tools are not known here: the engine uses AMICUS_PAGE_READER only for an agent that has webfetch.
  * A council that is local end to end is promised to run offline (README, PRIVACY), so the built-in default does not
  * reach one; the user's own choice (the config, an engine variable, a typed `websearch`) does.
  * @param {{tools?: string[]|null, models?: string[], critic?: string|null, chair?: string}} run
- * @returns {{service: 'parallel'|'exa'|null, problem: string|null, vars: Object<string,string>}|{refusal: string}} the refusal has no `Error: ` lead
+ * @returns {{service: 'parallel'|'exa'|null, problem: string|null, vars: Object<string,string>,
+ *   pageReader: string|null, pageReaderProblem: string|null}|{refusal: string}} the refusal has no `Error: ` lead
  */
 function settleWebSearch(run) {
-  const resolved = resolveWebSearch();
+  const read = readAmicusConfig();
+  const resolved = resolveWebSearch({ read });
   const typed = normalizeIds(run.tools || []).includes('websearch');
   if (typed && !resolved.service) { return { refusal: webSearchRefusal(resolved, getConfigPath()) }; }
   // Named mutant "LOCALSEARCHES": make `offline` false; reddens tests/council/web-search-default.test.js
   // "by default: webfetch alone, no notice, no record".
   const offline = resolved.source === 'default' && !typed && !hasHostedModel(run);
-  return { service: offline ? null : resolved.service, problem: resolved.problem, vars: offline ? {} : resolved.vars };
+  const service = offline ? null : resolved.service;
+  // An explicit `pageReader` reaches an all-local council too: the user chose it.
+  const reader = resolvePageReader({ ...read, webSearchService: service });
+  const vars = { ...(offline ? {} : resolved.vars), ...(reader.setting && { AMICUS_PAGE_READER: reader.setting }) };
+  return { service, problem: resolved.problem, vars, pageReader: reader.setting, pageReaderProblem: reader.problem };
 }
 
 /** @param {{seatTools?: string[], webSearch?: object|null}} run a settled run @returns {string|null} the service its seats search with */
@@ -68,21 +77,33 @@ function seatService({ seatTools, webSearch }) {
   return webSearch && (seatTools || []).includes('websearch') ? webSearch.service : null;
 }
 
+/** @param {{seatTools?: string[], webSearch?: object|null}} run @returns {object|null} the settled settings, when a seat can open a page */
+function fetching({ seatTools, webSearch }) {
+  // Named mutant "READERWITHOUTFETCH": drop the webfetch test; reddens tests/council/web-search-default.test.js "seats without webfetch ...".
+  return webSearch && (seatTools || []).includes('webfetch') ? webSearch : null;
+}
+
 /**
- * The run's one line about web search, or null: the service when a seat can search, the problem when a task run lost
- * its search to a bad setting. A setting that is plainly off, and an --agent run (no `webSearch`), say nothing.
+ * The run's lines about web search and the page reader, joined by a newline, or null. Search: the service when a seat
+ * can search, the problem when a task run lost its search to a bad setting. Page reader: who gets addresses when a seat
+ * can open pages, or the bad value. A setting that is plainly off, and an --agent run (no `webSearch`), say nothing.
  * @param {{intent?: string, seatTools?: string[], webSearch?: object|null}} run @returns {string|null}
  */
 function webSearchLine(run) {
   const service = seatService(run);
-  if (service) { return webSearchNotice(service, getConfigPath()); }
-  return run.intent === 'task' && run.webSearch && run.webSearch.problem ? webSearchOffNotice(run.webSearch.problem) : null;
+  const lost = run.intent === 'task' && run.webSearch && run.webSearch.problem;
+  const search = service ? webSearchNotice(service, getConfigPath()) : lost ? webSearchOffNotice(lost) : null;
+  const { pageReader, pageReaderProblem } = fetching(run) || {};
+  const reader = pageReader ? pageReaderNotice(pageReader, getConfigPath())
+    : pageReaderProblem ? pageReaderOffNotice(pageReaderProblem) : null;
+  return [search, reader].filter(Boolean).join('\n') || null;
 }
 
-/** The run.json key, only when a seat has the tool. @returns {{webSearch?: 'parallel'|'exa'}} */
+/** The run.json keys, each only when a seat has its tool. @returns {{webSearch?: 'parallel'|'exa', pageReader?: string}} */
 function webSearchRecord(run) {
   const service = seatService(run);
-  return service ? { webSearch: service } : {};
+  const { pageReader } = fetching(run) || {};
+  return { ...(service && { webSearch: service }), ...(pageReader && { pageReader }) };
 }
 
 /**

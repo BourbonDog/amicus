@@ -1040,7 +1040,7 @@ describe('CLI Argument Parser', () => {
   describe('council run help line', () => {
     test('the help header shows council run with --prompt-file, never a positional briefing', () => {
       const { getUsage } = require('../src/cli');
-      expect(getUsage('key')).toMatch(/key parallel <apikey>[^\n]*\n[^\n]*local provider named parallel[^\n]*amicus setup[^\n]*\n.*key <provider>\|parallel --remove/); // issue 377
+      expect(getUsage('key')).toMatch(/key parallel <apikey>[^\n]*\n\s*key firecrawl <apikey>[^\n]*page reader[^\n]*\n[^\n]*local provider named parallel or firecrawl[^\n]*amicus setup[^\n]*\n.*key <provider>\|parallel\|firecrawl --remove/); // issue 377
       expect(getUsage()).toContain('council run --prompt-file <briefing.md> (--models a,b,c | --council <name>)');
       expect(getUsage()).not.toMatch(/council run <briefing\.md>/);
     });

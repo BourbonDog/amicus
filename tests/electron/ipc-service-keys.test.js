@@ -36,7 +36,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ipc-service-'));
   realEnv = process.env;
   process.env = { ...realEnv, AMICUS_ENV_DIR: tmp, AMICUS_CONFIG_DIR: tmp };
-  for (const name of [...Object.values(PROVIDER_ENV_MAP), 'GEMINI_API_KEY', VAR]) { delete process.env[name]; }
+  for (const name of [...Object.values(PROVIDER_ENV_MAP), 'GEMINI_API_KEY', VAR, 'FIRECRAWL_API_KEY']) { delete process.env[name]; }
   expect([getEnvPath(), getConfigPath()]).toEqual([path.join(tmp, '.env'), path.join(tmp, 'config.json')]);
   jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   mockRefreshCatalog.mockClear();
@@ -179,4 +179,17 @@ describe('Remove', () => {
     expect(saved()).toBeUndefined();
     expect(mockRemoveFromAuthJson).not.toHaveBeenCalled();
   });
+});
+
+test('the Firecrawl key: saved through its own probe, shown as a hint, removed, and it is no model key', async () => {
+  const call = openWindow();
+  const FC = `fc-${'0'.repeat(32)}`;
+  const answer = await call('save-key', 'firecrawl', FC);
+  expect(mockValidate).toHaveBeenCalledWith('firecrawl', FC);
+  expect(answer).toEqual({ success: true, notes: ['Failed pages and PDFs that council seats open are now read with this key and use that Firecrawl account\'s credits.'] });
+  const keys = await call('get-api-keys');
+  expect(keys.hints.firecrawl).toBe(`fc-00000${'•'.repeat(12)}`);
+  expect(Object.values(keys.status)).toEqual([false, false, false, false, false]);
+  expect(await call('remove-key', 'firecrawl')).toMatchObject({ success: true, message: 'Key removed' });
+  expect(loadEnvEntries().has('FIRECRAWL_API_KEY')).toBe(false);
 });

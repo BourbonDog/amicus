@@ -261,6 +261,16 @@ describe('the Parallel search key', () => {
     await flush();
   }
 
+  test('the Firecrawl card sits beside it, under one heading for both', async () => {
+    const page = await open();
+    const section = page.$('service-section');
+    expect(section.querySelector('.service-heading').textContent).toBe('Web search and page reader (optional)');
+    expect(section.querySelector('[data-provider="firecrawl"] .provider-name').textContent).toBe('Firecrawl (page reader)');
+    pickCard(page, 'firecrawl');
+    expect(page.$('api-key-input').placeholder).toBe('fc-...');
+    expect(page.$('help-link').children[0].href).toBe('https://www.firecrawl.dev/app/api-keys');
+  });
+
   test('is a card of its own, outside the model providers', async () => {
     const page = await open();
     expect(page.$('provider-list').querySelector('[data-provider="parallel"]')).toBeNull();

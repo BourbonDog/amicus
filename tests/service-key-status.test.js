@@ -107,7 +107,7 @@ describe('amicus key parallel, with the saved key exported by the shell too', ()
     jest.spyOn(require('https'), 'request').mockImplementation(() => { throw new Error('no network'); });
     await run({ _: ['key', 'parallel', 'key-b'] });
     jest.restoreAllMocks();
-    expect(services.readServiceKeyHints()).toEqual({ parallel: 'k••••' });
+    expect(services.readServiceKeyHints()).toEqual({ parallel: 'k••••', firecrawl: false });
     expect(out.slice(-1)).toEqual([SHADOWED]);
   });
 

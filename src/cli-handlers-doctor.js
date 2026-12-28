@@ -184,6 +184,7 @@ async function runDoctorChecks(depsOverride = {}) {
   checks.push(...require('./utils/doctor-opencode-checks').rows(d, guard)); // issue 364: 'engine-db', 'opencode-config'
   checks.push(guard('anthropic-base-url', 'ANTHROPIC_BASE_URL', () => baseUrlCheck.evaluateAnthropicBaseUrl(d)));
   checks.push(guard('web-search', 'Web search', () => require('./utils/doctor-web-search-check').evaluateWebSearch(d))); // issue 377
+  checks.push(guard('page-reader', 'Page reader', () => require('./utils/doctor-web-search-check').evaluatePageReader(d)));
 
   checks.push(guard('opencode-bin', 'OpenCode binary', () => (
     d.hasOpencodeBinary()
