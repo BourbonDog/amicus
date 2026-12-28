@@ -564,8 +564,8 @@ service. A run with refused searches prints one `Note:` with the count, kept in 
 exit code. A [Parallel key](./configuration.md#a-parallel-key) raises the limit. What is sent, the off switch and the engine variables:
 [docs/configuration.md § Web search](./configuration.md#web-search-websearch).
 
-**Page reader.** When a page a seat opens with `webfetch` fails, has less than 200 characters of text or is a
-PDF, amicus asks an outside service, Parallel or Firecrawl, for its text. By default this is on wherever the web
+**Page reader.** When a page a seat opens with `webfetch` fails, is a web page (HTML) with less than 200
+characters of text or is a PDF, amicus asks an outside service, Parallel or Firecrawl, for its text. By default this is on wherever the web
 search setting is on, so also on a review run with `--tools webfetch`. What the seat gets:
 
 - The service's text, as the result of its `webfetch` call. When a PDF was cut at 30 pages, a last line says so.
@@ -575,9 +575,8 @@ search setting is on, so also on a review run with `--tools webfetch`. What the 
 - For a PDF that may not be sent, for example one at a private address, an error. With the page reader off, the
   seat gets the PDF's raw data.
 
-A seat can ask for 8 pages. While the page reader is on, a page also has to arrive whole within the call's time
-limit (30 seconds unless the seat asks for another, at most 120), so one that stalls half-way ends in an error or
-goes to the page reader.
+A seat can ask for 8 pages. While the page reader is on, a page that stalls half-way also ends, in an error or at the
+page reader: after 15 seconds in which nothing arrives, or 120 seconds in all. A slow page that keeps arriving opens.
 
 `run.json` records `pageReader` (`auto`, `parallel` or `firecrawl`) when it is on and a seat has `webfetch`. The
 run prints one `Note:` at most about it, kept in `degrades[]` of `run.json` and `verdict.json`, kind `info`, so the
@@ -585,7 +584,7 @@ exit code does not change:
 
 - channel `page-reader`: how many pages each service read, and how often one refused because there were too many
   requests;
-- channel `page-reader-not-loaded`: seats opened pages, but the engine did not load the page reader. See
+- channel `page-reader-not-loaded`: seats opened pages, but the engine ran without the page reader. See
   [docs/troubleshooting.md](./troubleshooting.md#a-page-could-not-be-read-or-the-page-reader-did-not-run).
 
 What is sent, the setting, the limits and the keys:

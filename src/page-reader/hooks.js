@@ -10,7 +10,11 @@ const http = require('node:http');
 const { randomUUID } = require('node:crypto');
 
 const MAX_PAGE = 5 * 1024 * 1024;
-const MAX_HOPS = 20;
+/** Redirects, as many as Bun's own fetch follows (1.4.4, measured in the engine: a chain of 126 opens, one of 127 does not). */
+const MAX_HOPS = 126;
+/** The time limit is for the headers, as in the engine. A body ends after this long without a byte, or this long in all. */
+const BODY_IDLE_MS = 15000;
+const BODY_MS = 120000;
 const MAX_RESCUES = 8;
 const THIN = 200;
 /** What the engine passes on of a long result; a text that replaces its result has to be cut here. */
@@ -27,6 +31,15 @@ const ACCEPT = Object.freeze({
   html: 'text/html;q=1.0, application/xhtml+xml;q=0.9, text/plain;q=0.8, text/markdown;q=0.7, */*;q=0.1',
 });
 
+const mediaOf = type => type.split(';')[0].trim().toLowerCase();
+
+/** A PDF starts with `%PDF-`. Other bytes may come first, but in a text or a picture those letters are only a mention. */
+function isPdf(body, type) {
+  const head = body.subarray(0, 1024).toString('latin1');
+  // Named mutant "PDFMENTIONED": `true` for the test of the type; reddens tests/page-reader/hooks.test.js "a web page about it".
+  return /^(?:\xef\xbb\xbf)?\s*%PDF-/.test(head) || (/^$|pdf|octet-stream|download/.test(mediaOf(type)) && head.includes('%PDF-'));
+}
+
 const drop = response => { response.body?.cancel().catch(() => {}); };
 
 /** Where a redirect leads. A site may write its Location in raw UTF-8, which a header gives byte by byte. */
@@ -36,17 +49,26 @@ function nextAddress(location, from) {
   const next = new URL(text, from);
   // Named mutant "FILEREDIRECT": drop this line; reddens tests/page-reader/hooks.test.js "to a file on this machine, or in a circle: never opened".
   if (!/^https?:$/.test(next.protocol)) { throw new Error('not a web address'); } // Bun's fetch opens file: too
+  // A sign-in stays with its own site, as in fetch.
+  const { origin, username, password } = new URL(from);
+  if (next.origin === origin && !next.username && !next.password) { Object.assign(next, { username, password }); }
   return next.href;
 }
 
 /**
- * The page as webfetch would get it, but with a time limit that covers the body too.
+ * The page as webfetch would get it, but for a body that stalls: that ends, where webfetch would wait for ever.
  * @returns {Promise<{url: string, final: string, type?: string, body?: Buffer, why?: string, status?: number, pdf?: boolean}>}
  *   `why`, in the engine's own words, when there is nothing webfetch can use; `final`: the last address asked
  */
 async function openPage({ url, format, timeout }, fetchFn) {
   const page = { url, final: url };
-  const signal = AbortSignal.timeout(Math.min(timeout ?? 30, 120) * 1000);
+  const headersMs = Math.min(timeout ?? 30, 120) * 1000;
+  if (!(headersMs >= 0)) { throw new Error('not a time limit'); }
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timer;
+  const endIn = ms => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), ms); };
+  endIn(headersMs);
   // Redirects are followed here: fetch does not say where one led when that host cannot be reached.
   const ask = async (agent) => {
     let address = url;
@@ -67,26 +89,32 @@ async function openPage({ url, format, timeout }, fetchFn) {
       drop(response);
       response = await ask('opencode');
     }
+    page.status = response.status;
     if (!response.ok) {
       drop(response);
-      page.status = response.status;
       page.why = `StatusCode: non 2xx status code (${response.status} GET ${url})`;
     } else {
       const chunks = [];
       let size = 0;
+      const end = Date.now() + BODY_MS;
+      // Named mutant "BODYINHEADERTIME": drop both calls; reddens tests/page-reader/hooks.test.js "a slow page that keeps arriving opens, past the limit for the headers".
+      endIn(BODY_IDLE_MS);
       for await (const chunk of response.body || []) {
         chunks.push(chunk);
         size += chunk.length;
         if (size > MAX_PAGE) { break; }
+        endIn(Math.min(BODY_IDLE_MS, end - Date.now()));
       }
       page.body = Buffer.concat(chunks);
       page.type = (response.headers.get('content-type') || '').replace(/[^\x20-\x7e]/g, ''); // anything else would break the copy's header
-      page.pdf = page.body.subarray(0, 1024).includes('%PDF');
+      page.pdf = isPdf(page.body, page.type);
       if (size > MAX_PAGE) { page.why = 'Response too large (exceeds 5MB limit)'; }
       else if (page.pdf) { page.why = `The page is a PDF, which webfetch cannot read (GET ${url})`; }
     }
   } catch {
-    page.why = signal.aborted ? 'Request timed out' : `Transport error (GET ${url})`;
+    page.why = signal.aborted ? 'Request timed out' : page.status ? `Decode error (${page.status} GET ${url})` : `Transport error (GET ${url})`;
+  } finally {
+    clearTimeout(timer);
   }
   page.pdf = Boolean(page.pdf || (page.why && /\.pdf$/i.test(new URL(url).pathname)));
   return page;
@@ -162,6 +190,9 @@ async function createHooks({ env = process.env, fetchFn = fetch, readOutside = r
     return undefined;
   }
 
+  /** Can the page hold more than it shows? Only one a script would fill: a short file of another type is complete. */
+  const mayBeThin = ({ by, status, type }) => by === 'webfetch' && status !== 204 && /^(?:text\/html|application\/xhtml\+xml)?$/.test(mediaOf(type));
+
   /** A page that opened with almost no text: the reader's, when that is longer. */
   async function improve(sessionID, page, result) {
     const answer = await rescue(sessionID, page, { minChars: 0 });
@@ -194,7 +225,7 @@ async function createHooks({ env = process.env, fetchFn = fetch, readOutside = r
         for (const field of ['title', 'output']) { result[field] = result[field].replaceAll(copy, () => page.url); }
         result.metadata = { ...result.metadata, readBy: page.by, ...(page.why && { why: page.why }), ...(page.limited && { readerLimited: page.limited }) };
         const thin = !result.attachments?.length && !result.metadata.truncated && result.output.trim().length < THIN;
-        if (thin && page.by === 'webfetch') { await improve(call.sessionID, page, result); }
+        if (thin && mayBeThin(page)) { await improve(call.sessionID, page, result); }
       } catch { /* the page as webfetch read it */ }
     },
   };

@@ -26,13 +26,16 @@ beforeAll(() => {
 
 const failed = (status, name) => `StatusCode: non 2xx status code (${status} GET SITE/${name})`;
 
-test('a page that opens, an image and a page the engine cuts are what they are without the plugin', () => {
+test('a page that opens is what it is without the plugin: also an image, one the engine cuts, a short file, a slow one', () => {
   expect(got.plain.plugin).toBeUndefined();
-  expect(Object.keys(got.plain.rows).sort()).toEqual(['big', 'img', 'ok', 'untyped', 'utf8']);
+  expect(Object.keys(got.plain.rows).sort()).toEqual(['big', 'broken', 'hops?n=126', 'img', 'json', 'nothing', 'ok', 'pdftalk', 'robots', 'signin', 'slow', 'untyped', 'utf8']);
+  expect(got.plain.rows.broken.error).toBe('Decode error (200 GET SITE/broken)'); // the engine's own words
   expect(got.plain.rows.img.images).toEqual([expect.stringMatching(/^data:image\/png;base64,/)]);
   expect(got.plain.rows.big.metadata.truncated).toBe(true);
-  for (const [name, row] of Object.entries(got.plain.rows)) {
-    expect(row.model).toBeTruthy();
+  const open = Object.entries(got.plain.rows).filter(([name]) => name !== 'broken');
+  for (const [name, row] of open) {
+    expect(row.status).toBe('completed');
+    expect(row.model.length > 0).toBe(name !== 'nothing');
     expect(got.reader.rows[name]).toEqual({ ...row, metadata: { ...row.metadata, readBy: 'webfetch' }, outcome: { ...row.outcome, by: 'webfetch' } });
   }
 });
@@ -43,6 +46,7 @@ test.each([
   ['redir404', 'PARALLEL', { why: failed(404, 'redir404') }],
   ['stalls', 'PARALLEL', { why: 'Request timed out' }],
   ['thin', 'PARALLEL', { why: 'The page had almost no text' }],
+  ['broken', 'PARALLEL', { why: 'Decode error (200 GET SITE/broken)' }],
   ['pdf', 'FIRECRAWL', { why: 'The page is a PDF, which webfetch cannot read (GET SITE/pdf)' }],
 ])('%s reaches the model as the reader\'s text, from %s', (name, by, metadata) => {
   const row = got.reader.rows[name];

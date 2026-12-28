@@ -518,9 +518,14 @@ service takes only so many. Save [your own key](./configuration.md#a-firecrawl-k
 `amicus key firecrawl <key>` or `amicus key parallel <key>`; the pages then use that account's credits. If you
 have a key, that account reached its limit. The exit code does not change.
 
-**`Note: The page reader did not run — …`**: the engine did not load amicus's plugin, so seats got only what
-`webfetch` gives. One known cause is `OPENCODE_PURE` in your environment, which turns plugins off. Unset it and run
-again.
+**`Note: The page reader did not run — …`**: the engine ran without amicus's plugin, so seats got only what
+`webfetch` gives. Two causes are known:
+
+- An OpenCode config folder is not prepared, for example because npm could not be reached. With a plugin the engine
+  would then wait for npm and might not start, so amicus leaves the page reader off. If the "Engine prepared" row of
+  `amicus doctor` warns, run `amicus doctor --fix`. That row does not cover a trusted project's `.opencode/` folder,
+  which the engine prepares itself, nor `AMICUS_ENGINE_PREPARE=0`.
+- `OPENCODE_PURE` is in your environment, which turns plugins off. Unset it and run again.
 
 **`Notice: the page reader is off for this run: …`**: `"pageReader"` in `~/.config/amicus/config.json` has a
 value amicus does not know. Use `"auto"`, `"parallel"`, `"firecrawl"` or `"off"`.

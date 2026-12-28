@@ -254,9 +254,9 @@ gives that to the seat.
   is off and, by default, for a council whose models are all local. The `pageReader` setting overrides
   all of this. Only council seats that have `webfetch` use it: never the judges, the chair,
   `amicus start`, `amicus fanout` or a run with `--agent`.
-- **Which pages:** one that gives an error, does not arrive in time, is over 5 MB, is a PDF, or has less
-  than 200 characters of text. A page that opens normally is not sent to anyone. Neither is a page that
-  asks for a sign-in (HTTP 401 or 407).
+- **Which pages:** one that gives an error, does not arrive in time, is over 5 MB, is a PDF, or is a web page
+  (HTML, or of no stated type) with less than 200 characters of text. A page that opens normally is not sent
+  to anyone. Neither is a short file of another type, or a page that asks for a sign-in (HTTP 401 or 407).
 - **To whom:** [Parallel](https://parallel.ai) (`search.parallel.ai`) and
   [Firecrawl](https://www.firecrawl.dev) (`mcp.firecrawl.dev`). For a web page Parallel is asked first, for a
   PDF Firecrawl. The other one is asked only when the first gives no usable text. You need no key or

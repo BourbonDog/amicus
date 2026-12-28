@@ -647,6 +647,9 @@ It covers council seats that have `webfetch`, from the CLI and the MCP server: t
 review runs with `--tools webfetch`. It never covers judges, the chair, `amicus start`, `amicus fanout` or a
 run with `--agent`. A run reads the setting once, when it starts.
 
+It also needs OpenCode's config folders to be prepared (the "Engine prepared" row of `amicus doctor`). Where that
+could not be done, for example without access to npm, the council runs without the page reader and a `Note:` says so.
+
 **Limits:**
 
 - A seat can ask for 8 pages. After that it gets what `webfetch` gives.

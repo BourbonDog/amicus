@@ -4,6 +4,7 @@
  */
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -14,6 +15,34 @@ const PLUGIN_URL = pathToFileURL(path.join(__dirname, 'plugin.mjs')).href;
 function readerSetting({ agents, webSearchVars } = {}) {
   const opensPages = Object.values(agents || {}).some(a => a?.tools?.webfetch === true);
   return opensPages ? webSearchVars?.[READER_VAR] : undefined;
+}
+
+/** A trusted project's `.opencode` folders, from the working folder up to its repository's top: the engine installs into them too. */
+function projectFolders() {
+  const found = [];
+  for (let dir = process.cwd(), last; dir !== last; last = dir, dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, '.opencode'))) { found.push(path.join(dir, '.opencode')); }
+    if (fs.existsSync(path.join(dir, '.git'))) { break; }
+  }
+  return found;
+}
+
+/**
+ * startServer's options once the engine's folders have been prepared: without the reader's setting when one of them is not. A plugin
+ * makes the engine wait for its own npm install there, which can outlast the time amicus gives it to answer (measured: 77 s, then no
+ * start), so that engine starts as with the reader off. council/page-reader-note.js tells the user.
+ * Named mutant "UNPREPAREDPLUGIN": `return options;` first; reddens tests/page-reader/engine-start.test.js "the global folder is not prepared: ...".
+ */
+function readerIfPrepared(options) {
+  if (!readerSetting(options)) { return options; }
+  const { engineFolders, isFolderPrepared, isFolderWritableWithoutCreating } = require('../utils/engine-prepare-folder');
+  const { trusted } = require('../utils/project-config-trust').resolveProjectConfigTrust();
+  const folders = [...engineFolders(), ...(trusted ? projectFolders() : [])];
+  // The engine's own test, and not the lock or the unfinished marker: it installs exactly where this is false and it can write.
+  if (folders.every(f => isFolderPrepared(f) || !isFolderWritableWithoutCreating(f))) { return options; }
+  const webSearchVars = { ...options.webSearchVars };
+  delete webSearchVars[READER_VAR];
+  return { ...options, webSearchVars };
 }
 
 /** @param {object} options startServer's @returns {string[]|undefined} the engine config's `plugin` */
@@ -40,4 +69,4 @@ function readerVars(options, env = process.env) {
   return vars;
 }
 
-module.exports = { READER_VAR, readerPlugin, readerVars };
+module.exports = { READER_VAR, readerIfPrepared, readerPlugin, readerVars };

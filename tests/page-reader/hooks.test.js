@@ -13,10 +13,18 @@ const env = { AMICUS_PAGE_READER: 'auto' };
 
 const page = (body = LONG, { status = 200, ...headers } = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } });
 const to = (location) => new Response(null, { status: 302, headers: { location } });
-/** Sends the first bytes and then nothing, until the request is given up. */
-const stalls = (_url, { signal }) => new Response(new ReadableStream({
-  start(c) { c.enqueue(Buffer.from('<p>part')); signal.addEventListener('abort', () => c.error(signal.reason)); },
+/** Sends `parts` one by one, `every` ms apart, and then ends, or sends nothing more until the request is given up. */
+const drips = (parts, every, ends) => (_url, { signal }) => page(new ReadableStream({
+  start(c) {
+    let n = 0;
+    const timer = setInterval(() => {
+      if (n < parts) { n += 1; c.enqueue(Buffer.from('word ')); return; }
+      if (ends) { clearInterval(timer); c.close(); }
+    }, every);
+    signal.addEventListener('abort', () => { clearInterval(timer); c.error(signal.reason); });
+  },
 }));
+const never = (_url, { signal }) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); });
 
 /** Hooks over fakes. `site` answers a page request, `answer` is the reader's. */
 async function setup(site, answer = { text: READ, by: 'parallel' }, more = {}) {
@@ -91,7 +99,8 @@ describe('a page that fails', () => {
     ['403', () => page('no', { status: 403 }), `StatusCode: non 2xx status code (403 GET ${PAGE})`],
     ['no connection', down, `Transport error (GET ${PAGE})`],
     ['over 5 MB, with no length given', () => page(Buffer.alloc(MB5 + 1, 'x')), 'Response too large (exceeds 5MB limit)'],
-    ['a body that stalls', stalls, 'Request timed out'],
+    ['no answer in time', never, 'Request timed out'],
+    ['a body that breaks off', () => page(new ReadableStream({ start(c) { c.enqueue(Buffer.from('<p>part')); }, pull(c) { c.error(new TypeError('terminated')); } })), `Decode error (200 GET ${PAGE})`],
     ['a PDF', () => page(Buffer.from('\n%PDF-1.7 \xff\xfe', 'latin1'), { 'content-type': 'application/octet-stream' }), `The page is a PDF, which webfetch cannot read (GET ${PAGE})`],
   ];
 
@@ -131,16 +140,59 @@ describe('a page that fails', () => {
     expect(t.readOutside.mock.calls.map(([, o]) => o.pdf)).toEqual([true, false]);
   });
 
-  test('the time limit is the engine\'s: 30 seconds, or the model\'s up to 120', async () => {
-    const limit = jest.spyOn(AbortSignal, 'timeout');
-    const t = await setup(() => page());
-    for (const timeout of [undefined, 7, 900]) { await t.before({ url: PAGE, timeout }); }
-    expect(limit.mock.calls.map(([ms]) => ms).filter(ms => ms !== 5000)).toEqual([30000, 7000, 120000]); // 5000: the look at the copy's own address
+  describe('the time limits', () => {
+    beforeEach(() => { jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'queueMicrotask'] }); });
+    afterEach(() => { jest.useRealTimers(); });
+    /** How long one call takes, in seconds of the fake clock, and its error or null. */
+    const run = async (site, args = {}) => {
+      const t = await setup(site, { problem: 'none' }, { listen: async () => 'http://127.0.0.1:1' });
+      const from = Date.now();
+      let end;
+      const call = t.before({ url: PAGE, ...args }).then(() => null, e => e.message).finally(() => { end = Date.now(); });
+      for (let i = 0; i < 700 && end === undefined; i += 1) { await jest.advanceTimersByTimeAsync(250); await new Promise(setImmediate); }
+      return [Math.round((end - from) / 1000), await call];
+    };
+    const TIMED_OUT = 'Request timed out; page reader: none';
+
+    test.each([[undefined, 30], [null, 30], ['20', 20], [7, 7], [900, 120]])('for the headers, the engine\'s own: timeout %j is %i s', async (timeout, seconds) => {
+      await expect(run(never, { timeout })).resolves.toEqual([seconds, TIMED_OUT]);
+    });
+
+    // Without the page reader such a page opens, however long it takes.
+    test('a slow page that keeps arriving opens, past the limit for the headers', async () => {
+      await expect(run(drips(10, 10000, true), { timeout: 2 })).resolves.toEqual([110, null]);
+    });
+
+    test('a body ends after 15 seconds without a byte, or 120 in all', async () => {
+      await expect(run(drips(3, 1000, false))).resolves.toEqual([18, TIMED_OUT]);
+      await expect(run(drips(1e6, 10000, false))).resolves.toEqual([120, TIMED_OUT]);
+    });
   });
 
   test('a cut PDF ends with how much of it was read', async () => {
     const t = await setup(() => page('%PDF-1.7'), { text: READ, by: 'firecrawl', cut: true, pages: { read: 30, total: 41 } });
     await expect(t.webfetch({ url: PAGE })).resolves.toMatchObject({ output: `${READ}\n\n[Only the first 30 of 41 pages of this PDF were read.]` });
+  });
+});
+
+describe('what is a PDF', () => {
+  const words = 'x'.repeat(300);
+  test.each([
+    ['at the start, whatever the type', '%PDF-1.7', 'text/html', true],
+    ['after a byte order mark and white space', '\u00ef\u00bb\u00bf\r\n %PDF-1.7', 'text/plain', true],
+    ['after other bytes, as a PDF', 'junk%PDF-1.7', 'application/pdf', true],
+    ['after other bytes, as bytes', 'junk%PDF-1.7', 'application/octet-stream; x=1', true],
+    ['after other bytes, with no type', 'junk%PDF-1.7', '', true],
+    ['past the first 1,024 bytes', `${'x'.repeat(1020)}%PDF-1.7`, 'application/pdf', false],
+    ['a web page about it', `<title>What the %PDF-1.7 header means</title>${words}`, 'text/html', false],
+    ['source code that names it', `const MAGIC = "%PDF-";${words}`, 'text/plain', false],
+    ['JSON that names it', `{"magic":"%PDF-1.7${words}"}`, 'application/json', false],
+    ['a picture that names it', `\u0089PNG %PDF-1.7${words}`, 'image/png', false],
+    ['the letters without the dash', `%PDF ${words}`, 'application/octet-stream', false],
+  ])('%s', async (_name, body, type, pdf) => {
+    const t = await setup(() => new Response(Buffer.from(body, 'latin1'), { headers: type ? { 'content-type': type } : {} }));
+    await t.before({ url: PAGE });
+    expect(t.readOutside.mock.calls.map(([, o]) => o.pdf)).toEqual(pdf ? [true] : []);
   });
 });
 
@@ -177,7 +229,17 @@ describe('redirects', () => {
     expect(file.fetchFn).toHaveBeenCalledTimes(1);
     const circle = await setup(() => to(PAGE));
     await circle.webfetch({ url: PAGE });
-    expect(circle.fetchFn).toHaveBeenCalledTimes(21);
+    expect(circle.fetchFn).toHaveBeenCalledTimes(127); // as often as Bun's own fetch asks (1.4.4, measured in the engine)
+  });
+
+  test('keep the user name and password for the same origin only', async () => {
+    const SIGNED = 'https://us:pw@93.184.216.34';
+    const at = (last) => async (url) => (new URL(url).pathname === '/page' ? to(last) : page());
+    for (const [location, next] of [[`${SITE}/b`, `${SIGNED}/b`], ['/b', `${SIGNED}/b`], ['https://93.184.216.35/b', 'https://93.184.216.35/b'], ['http://93.184.216.34/b', 'http://93.184.216.34/b'], ['https://x:y@93.184.216.34/b', 'https://x:y@93.184.216.34/b']]) {
+      const t = await setup(at(location));
+      await t.before({ url: `${SIGNED}/page` });
+      expect(t.fetchFn.mock.calls[1][0]).toBe(next);
+    }
   });
 });
 
@@ -209,6 +271,24 @@ describe('a page with almost no text', () => {
     const t = await setup(...thin(body));
     await t.webfetch({ url: PAGE }, { result });
     expect(t.readOutside).not.toHaveBeenCalled();
+  });
+
+  // Only a page that a script would fill can hold more than it shows.
+  test.each([
+    ['JSON', '{"version":"1.2.3"}', { 'content-type': 'application/json' }],
+    ['plain text', 'v1.2.3', { 'content-type': 'text/plain; charset=utf-8' }],
+    ['an SVG', '<svg/>', { 'content-type': 'image/svg+xml' }],
+    ['an empty file', '', { 'content-type': 'text/csv' }],
+    ['a 204', null, { status: 204 }],
+  ])('%s that is short is complete, and is not sent', async (_name, body, more) => {
+    const t = await setup(() => page(body, more));
+    await expect(t.webfetch({ url: PAGE })).resolves.toMatchObject({ output: body ?? '', metadata: { readBy: 'webfetch' } });
+    expect(t.readOutside).not.toHaveBeenCalled();
+  });
+
+  test.each([['TEXT/HTML'], ['application/xhtml+xml; charset=utf-8'], ['']])('type "%s" can be one', async (type) => {
+    const t = await setup(() => new Response(Buffer.from('Lost'), { headers: type ? { 'content-type': type } : {} }));
+    await expect(t.webfetch({ url: PAGE })).resolves.toMatchObject({ output: READ });
   });
 
   test('a reader\'s own short text is not sent again', async () => {
@@ -289,6 +369,18 @@ describe('anything unexpected leaves the call as the model made it', () => {
     const t = await setup(() => page('Lost'), () => { throw new Error('a bug'); });
     await expect(t.webfetch({ url: PAGE })).resolves.toMatchObject({ output: 'Lost', metadata: { readBy: 'webfetch' } });
   });
+});
+
+test('the copies are offered on 127.0.0.1 only, and one nobody asks for goes after 5 minutes', async () => {
+  const listen = jest.spyOn(require('node:http').Server.prototype, 'listen');
+  const later = jest.spyOn(global, 'setTimeout');
+  const t = await setup(() => page());
+  const given = await t.before({ url: PAGE });
+  expect(listen.mock.calls.map(([port, host]) => [port, host])).toEqual([[0, '127.0.0.1']]);
+  const [forget] = later.mock.calls.filter(([, ms]) => ms === 5 * 60 * 1000).map(([fn]) => fn);
+  expect((await fetch(given.url)).status).toBe(200);
+  forget();
+  expect((await fetch(given.url)).status).toBe(410);
 });
 
 test('the copy\'s address is in neither the title nor the text, whatever the real one holds', async () => {

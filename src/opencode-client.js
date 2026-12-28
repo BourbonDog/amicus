@@ -776,7 +776,8 @@ function buildServerHandle(sdkServer, deps = {}) {
  *   normal case), null for the shared file, to resume a session made before isolation (utils/engine-db.js)
  * @param {Object<string,string>} [options.webSearchVars] - The search variables the caller settled for its agents
  *   (#376, council/seat-web-search.js); omitted, the setting is read here. AMICUS_PAGE_READER among them turns the
- *   page reader on for agents with webfetch (page-reader/engine-start.js); omitted, there is none
+ *   page reader on for agents with webfetch, when the engine's folders are prepared (page-reader/engine-start.js); omitted,
+ *   there is none
  * @returns {Promise<{client: object, server: {url: string, close: Function}}>}
  */
 async function startServer(options = {}) {
@@ -811,6 +812,8 @@ async function startServer(options = {}) {
   // Prepare the engine's plugin package first, visibly; never throws (utils/engine-prepare-cli.js).
   // `_prepareEngine` is its test seam.
   await require('./utils/engine-prepare-cli').prepareBeforeEngineStart({ prepare: options._prepareEngine });
+  // Issue 377: no page reader for an engine whose folders are still not prepared. Its config and its variables both follow from this.
+  options = require('./page-reader/engine-start').readerIfPrepared(options);
 
   // `_createOpencodeServer` is a test seam, matching `_hasOpencodeBinary` /
   // `_ensureEngine` / `_opencodeRoots` above: the SDK arrives through a dynamic

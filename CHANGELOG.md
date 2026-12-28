@@ -10,11 +10,12 @@ A page that a council seat cannot read now goes to an outside page reader, so th
 
 ### Added
 
-- **A page reader for council seats.** When a page a seat opens with `webfetch` fails, is nearly empty (under 200
-  characters) or is a PDF, amicus gets its text from an outside service: Parallel first for web pages, Firecrawl first for
+- **A page reader for council seats.** When a page a seat opens with `webfetch` fails, is a nearly empty web page
+  (HTML with under 200 characters of text) or is a PDF, amicus gets its text from an outside service: Parallel first for web pages, Firecrawl first for
   PDFs, and the other one when the first has no usable text. You need no key. A seat can ask for 8 pages, each service has
   20 seconds, and Firecrawl reads the first 30 pages of a PDF. The `pageReader` setting takes `"auto"`, `"parallel"`,
-  `"firecrawl"` or `"off"`. See [docs/configuration.md § Page reader](./docs/configuration.md#page-reader-pagereader). (#377)
+  `"firecrawl"` or `"off"`. It needs OpenCode's config folder to be prepared, and stays off where it cannot be, for
+  example without access to npm. See [docs/configuration.md § Page reader](./docs/configuration.md#page-reader-pagereader). (#377)
 - **You can save your own Firecrawl key.** `amicus key firecrawl <key>` tests the key for free and saves it, and
   `amicus key firecrawl --remove` removes it. The setup window takes it too, under "Web search and page reader (optional)".
   Pages then use your Firecrawl credits; amicus does not count them, and `--max-cost` does not limit them. See
@@ -43,8 +44,8 @@ A page that a council seat cannot read now goes to an outside page reader, so th
 
 ### Fixed
 
-- **A page that stalls half-way no longer hangs a seat** while the page reader is on. The time limit now covers the whole page,
-  not only its start. (#377)
+- **A page that stalls half-way no longer hangs a seat** while the page reader is on. It ends after 15 seconds in which
+  nothing arrives, or after 120 seconds in all; a slow page that keeps arriving still opens. (#377)
 
 ## [4.24.0] - 2026-12-28
 

@@ -21,6 +21,11 @@ const pages = () => ({
   '/untyped': [200, {}, 'Plain words. '.repeat(40)],
   '/img': [200, { 'content-type': 'image/png' }, Buffer.from(PNG, 'base64')],
   '/big': [200, html, '<p>A line of the page.</p>\n'.repeat(9000)],
+  '/json': [200, { 'content-type': 'application/json' }, '{"version":"1.2.3"}'],
+  '/robots': [200, { 'content-type': 'text/plain' }, 'User-agent: *\nDisallow: /private\n'],
+  '/nothing': [204, {}, ''],
+  '/pdftalk': [200, html, `<title>What the %PDF-1.7 header means</title><p>${'Words about it. '.repeat(40)}</p>`],
+  '/members': [200, html, `<p>${'For members. '.repeat(40)}</p>`],
   '/thin': [200, html, '<p>Please enable JavaScript.</p>'],
   '/pdf': [200, { 'content-type': 'application/pdf' }, `%PDF-1.7\n${'junk '.repeat(500)}`],
   '/401': [401, html, 'sign in'], '/403': [403, html, 'no'], '/404': [404, html, 'gone'], '/500': [500, html, 'oops'],
@@ -73,17 +78,30 @@ async function main() {
   delete process.env.no_proxy;
 
   const site = await listen((req, res) => {
-    if (req.url === '/stalls') { res.writeHead(200, html); res.write('<p>part'); return; }
+    const { pathname, searchParams } = new URL(req.url, 'http://x');
+    if (pathname === '/stalls') { res.writeHead(200, html); res.write('<p>part'); return; }
+    if (pathname === '/slow') { // three seconds, and the seat asks for one
+      res.writeHead(200, html);
+      let n = 0;
+      const timer = setInterval(() => { n += 1; res.write(`<p>${'Part of a slow page. '.repeat(10)}</p>`); if (n === 6) { clearInterval(timer); res.end(); } }, 500);
+      return;
+    }
+    if (pathname === '/broken') { res.writeHead(200, { ...html, 'content-length': 5000 }); res.write('<p>part'); setTimeout(() => res.destroy(), 200); return; }
+    const n = Number(searchParams.get('n'));
+    if (n) { res.writeHead(302, { location: n > 1 ? `/hops?n=${n - 1}` : '/ok' }); res.end(); return; }
+    if (pathname === '/signin') { res.writeHead(302, { location: `${site.origin}/members` }); res.end(); return; }
+    if (pathname === '/members' && !req.headers.authorization) { res.writeHead(401); res.end(); return; }
     const [status, headers, body] = req.url === '/private' ? [302, { location: `http://localhost:${site.port}/404` }, ''] : pages()[req.url] || pages()['/404'];
     res.writeHead(status, headers);
     res.end(body);
   });
   let rows = {};
+  const addressOf = (p) => (p === '/signin' ? site.origin.replace('//', '//us:pw@') : site.origin) + p;
   const model = await sb.startCapture(({ res, body }) => {
     const row = Object.keys(rows).find((r) => JSON.stringify(body.messages).includes(`probe-row-${r}-x`));
     const answered = (body.messages || []).some((m) => m.role === 'tool');
     if (row && !answered && (body.tools || []).length) {
-      return sb.sse(res, body.model, { toolCall: { name: 'webfetch', args: { url: site.origin + rows[row], format: 'markdown', ...(rows[row] === '/stalls' && { timeout: 2 }) } } });
+      return sb.sse(res, body.model, { toolCall: { name: 'webfetch', args: { url: addressOf(rows[row]), format: 'markdown', ...(['/stalls', '/slow'].includes(rows[row]) && { timeout: 1 }) } } });
     }
     return sb.sse(res, body.model, { finish: 'stop', content: 'done' });
   });
@@ -130,7 +148,7 @@ async function main() {
     const wire = JSON.stringify(model.captures.slice(from).map((c) => c.body));
     // Any address on this machine but the page site's would be the private copy's.
     const copies = ((wire + JSON.stringify(stored)).match(/127\.0\.0\.1:\d+/g) || []).filter((a) => a !== `127.0.0.1:${site.port}`);
-    return { rows: out, plugin: given, pdfSent: wire.includes('%PDF'), copiesShown: copies.length };
+    return { rows: out, plugin: given, pdfSent: wire.includes('junk junk'), copiesShown: copies.length };
   }
 
   const engineDir = path.join(process.env.XDG_CONFIG_HOME, 'opencode');
@@ -140,11 +158,11 @@ async function main() {
   const write = (dir, name, text) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), text); return pathToFileURL(path.join(dir, name)).href; };
   const reader = write(pluginDir, 'stand-in.mjs', standIn(site.origin));
   const on = { AMICUS_PAGE_READER: 'auto' };
-  const same = ['/ok', '/img', '/big', '/utf8', '/untyped'];
+  const same = ['/ok', '/img', '/big', '/utf8', '/untyped', '/json', '/robots', '/nothing', '/pdftalk', '/slow', '/hops?n=126', '/signin'];
 
   const result = {};
-  result.plain = await run(same, { noProxy: '127.0.0.1' });
-  result.reader = await run([...same, '/thin', '/pdf', '/401', '/403', '/404', '/500', '/redir404', '/private', '/stalls'], { webSearchVars: on, plugin: [reader] });
+  result.plain = await run([...same, '/broken'], { noProxy: '127.0.0.1' });
+  result.reader = await run([...same, '/thin', '/pdf', '/401', '/403', '/404', '/500', '/redir404', '/private', '/stalls', '/broken'], { webSearchVars: on, plugin: [reader] });
   const users = write(pluginDir, 'users.mjs', `import { writeFileSync } from 'node:fs';\nexport const Users = async () => { writeFileSync(${JSON.stringify(mark)}, 'x'); return {}; };\n`);
   write(engineDir, 'opencode.json', JSON.stringify({ plugin: [users] }));
   result.shipped = await run(['/ok', '/404'], { webSearchVars: on });
