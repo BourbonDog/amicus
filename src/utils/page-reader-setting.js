@@ -10,7 +10,7 @@
  */
 'use strict';
 
-const { settingValue, offReason } = require('./web-search');
+const { settingValue, offReason, webSearchKeyNote } = require('./web-search');
 
 const PAGE_READER_CONFIG_KEY = 'pageReader';
 const SETTINGS = ['auto', 'parallel', 'firecrawl'];
@@ -72,4 +72,22 @@ function pageReaderKeyNote({ setting, why }, configPath) {
     `To use it there, set "${PAGE_READER_CONFIG_KEY}": "auto" or "firecrawl" in ${configPath}.`;
 }
 
-module.exports = { resolvePageReader, pageReaderState, pageReaderNotice, pageReaderOffNotice, pageReaderKeyNote };
+/**
+ * The Parallel key serves web search and the page reader, so what a saved one does now is said for both. A setting is
+ * advised only when neither uses it.
+ * @param {{service: string|null, source: string, problem: string|null}} search resolveWebSearch's answer
+ * @param {{setting: string|null}} state pageReaderState's answer @param {string} configPath
+ * @returns {{used: boolean, note: string}}
+ */
+function parallelKeyUse(search, { setting }, configPath) {
+  const searches = search.service === 'parallel';
+  // Named mutant "READERUNSAID": false; reddens tests/service-key-status.test.js "the Parallel key: ...".
+  const reads = setting === 'auto' || setting === 'parallel';
+  const note = reads
+    ? (searches ? 'Council searches and the page reader now use this key, billed to that Parallel account.'
+      : 'The page reader now uses this key, billed to that Parallel account. Council searches do not use it.')
+    : `${webSearchKeyNote(search, configPath)}${searches ? '' : ' The page reader does not use it either.'}`;
+  return { used: searches || reads, note };
+}
+
+module.exports = { resolvePageReader, pageReaderState, pageReaderNotice, pageReaderOffNotice, pageReaderKeyNote, parallelKeyUse };

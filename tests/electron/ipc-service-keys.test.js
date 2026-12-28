@@ -26,7 +26,7 @@ const KEY = 'made-up-parallel-key-of-letters';
 const OWN = 'the-users-own-key';
 const SHADOWED = `The key is saved but not used: your environment sets ${VAR} to another key, and that one is used first. ` +
   `To use the saved key, unset ${VAR}.`;
-const USES = 'Council searches now use this key and are billed to that Parallel account.';
+const USES = 'Council searches and the page reader now use this key, billed to that Parallel account.';
 const HELD = `local provider 'lab' already keeps its own key under ${VAR}, the name a Parallel search key needs. ` +
   'To free it, run: amicus key lab --remove, then: amicus key lab <its key>. Or remove the provider: amicus provider remove lab';
 
@@ -126,10 +126,10 @@ describe('Save & Test', () => {
     expect(fs.readFileSync(getEnvPath(), 'utf-8')).toBe(before);
   });
 
-  test('searches that go to Exa: says that the key is not used and what to set', async () => {
-    fs.writeFileSync(getConfigPath(), JSON.stringify({ webSearch: 'exa' }));
+  test('searches that go to Exa, page reader off: says that the key is not used and what to set', async () => {
+    fs.writeFileSync(getConfigPath(), JSON.stringify({ webSearch: 'exa', pageReader: 'off' }));
     expect((await openWindow()('save-key', 'parallel', KEY)).notes).toEqual(['The key is saved, but council searches do not use it: they go to Exa. '
-      + `To use it there, set "webSearch": "parallel" in ${getConfigPath()}.`]);
+      + `To use it there, set "webSearch": "parallel" in ${getConfigPath()}. The page reader does not use it either.`]);
   });
 
   test('another key in the user\'s own environment is used first: said at every save in the window, and at every removal', async () => {

@@ -4,8 +4,8 @@
  */
 'use strict';
 
-const { SERVICE_KEY_VARS, serviceOfVar, keyLinesOf, readAmicusConfig, resolveWebSearch, webSearchKeyNote } = require('./web-search');
-const { pageReaderState, pageReaderKeyNote } = require('./page-reader-setting');
+const { SERVICE_KEY_VARS, serviceOfVar, keyLinesOf, readAmicusConfig, resolveWebSearch } = require('./web-search');
+const { pageReaderState, pageReaderKeyNote, parallelKeyUse } = require('./page-reader-setting');
 
 /**
  * The key the user's own environment holds, or null. Call it BEFORE a save or a removal. The loader knows what it put there.
@@ -32,8 +32,8 @@ function keyUse(id) {
   const read = readAmicusConfig();
   const search = resolveWebSearch({ read });
   const configPath = require('./config').getConfigPath();
-  if (id !== 'firecrawl') { return { used: search.service === id, note: webSearchKeyNote(search, configPath) }; }
   const state = pageReaderState(read, search);
+  if (id !== 'firecrawl') { return parallelKeyUse(search, state, configPath); }
   return { used: state.setting === 'auto' || state.setting === 'firecrawl', note: pageReaderKeyNote(state, configPath) };
 }
 

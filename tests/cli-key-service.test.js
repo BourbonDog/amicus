@@ -19,7 +19,7 @@ const { getConfigPath } = require('../src/utils/config');
 
 const VAR = 'PARALLEL_API_KEY';
 const KEY = 'made-up-parallel-key-of-letters';
-const USES = 'Council searches now use this key and are billed to that Parallel account.';
+const USES = 'Council searches and the page reader now use this key, billed to that Parallel account.';
 
 let tmp;
 let realEnv;
@@ -99,12 +99,12 @@ describe('amicus key parallel <key>', () => {
   });
 
   test.each([
-    ['exa', { webSearch: 'exa' }, 'they go to Exa'],
+    ['exa', { webSearch: 'exa', pageReader: 'off' }, 'they go to Exa'],
     ['off', { webSearch: 'off' }, 'web search is off ("webSearch" is off in the amicus config)'],
   ])('with the setting at %s, says the key is not used and how to switch, and changes no setting', async (_label, doc, why) => {
     config(doc);
     await key('parallel', KEY);
-    expect(out[2]).toBe(`The key is saved, but council searches do not use it: ${why}. To use it there, set "webSearch": "parallel" in ${getConfigPath()}.`);
+    expect(out[2]).toBe(`The key is saved, but council searches do not use it: ${why}. To use it there, set "webSearch": "parallel" in ${getConfigPath()}. The page reader does not use it either.`);
     expect(out).toHaveLength(3);
     expect(JSON.parse(fs.readFileSync(getConfigPath(), 'utf-8'))).toEqual(doc);
   });
@@ -120,7 +120,7 @@ describe('amicus key parallel <key>', () => {
   });
 
   test('... and with the setting elsewhere, both reasons are given', async () => {
-    config({ webSearch: 'exa' });
+    config({ webSearch: 'exa', pageReader: 'off' });
     process.env[VAR] = 'the-users-own-key';
     await key('parallel', KEY);
     expect(out.slice(2)).toEqual([expect.stringContaining('they go to Exa'), expect.stringContaining(`unset ${VAR}`)]);
