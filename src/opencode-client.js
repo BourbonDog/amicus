@@ -673,6 +673,10 @@ function buildServerOptions(options = {}) {
     }
   }
 
+  // Issue 377: the backup page reader, for council seats that open pages; no key at all otherwise.
+  const plugin = require('./page-reader/engine-start').readerPlugin(options);
+  if (plugin) { config.plugin = plugin; }
+
   const serverOptions = {
     hostname: options.hostname || '127.0.0.1',
     // ALWAYS set — unlike port/signal below, an omitted timeout is not a
@@ -771,7 +775,8 @@ function buildServerHandle(sdkServer, deps = {}) {
  * @param {string|null} [options.engineDb] - The engine database: omitted for amicus's own file (the
  *   normal case), null for the shared file, to resume a session made before isolation (utils/engine-db.js)
  * @param {Object<string,string>} [options.webSearchVars] - The search variables the caller settled for its agents
- *   (#376, council/seat-web-search.js); omitted, the setting is read here
+ *   (#376, council/seat-web-search.js); omitted, the setting is read here. AMICUS_PAGE_READER among them turns the
+ *   page reader on for agents with webfetch (page-reader/engine-start.js); omitted, there is none
  * @returns {Promise<{client: object, server: {url: string, close: Function}}>}
  */
 async function startServer(options = {}) {
@@ -881,10 +886,13 @@ async function startServer(options = {}) {
   // (utils/web-search.js): the ones its run settled, else the setting as it is now. Any other engine gets none.
   // Named mutant "GIVENVARSIGNORED": drop `options.webSearchVars ||`; reddens tests/opencode-client-web-search.test.js "variables the caller settled win ...".
   const { resolveWebSearch, agentsMaySearch, withWebSearchVars, heldKeyVars } = require('./utils/web-search');
-  const searchVars = agentsMaySearch(options.agents) ? options.webSearchVars || resolveWebSearch().vars : {};
+  const searchVars = { ...(agentsMaySearch(options.agents) ? options.webSearchVars || resolveWebSearch().vars : {}) };
+  // Issue 377: the page reader's setting travels in the same object, but goes with webfetch, not with search.
+  const { READER_VAR, readerVars } = require('./page-reader/engine-start');
+  delete searchVars[READER_VAR];
   // Issue 377: nothing else keeps a local provider's key from the search service. Every engine starts here.
   // Named mutant "HELDATSPAWN": drop heldKeyVars; reddens tests/opencode-client-web-search.test.js "a local provider's key ... under another name ...".
-  const spawnVars = { ...searchVars, ...heldKeyVars() };
+  const spawnVars = { ...searchVars, ...heldKeyVars(), ...readerVars(options) };
   let sdkServer;
   try {
     sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,
