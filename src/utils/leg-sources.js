@@ -250,4 +250,4 @@ function legSources(leg) {
   return madeWebCall || shown() ? summarizeSources(leg) : undefined;
 }
 
-module.exports = { addressesIn, addressKey, addressKeys, callOutcome, summarizeSources, legSources, sanitizeSources };
+module.exports = { addressesIn, addressKey, addressKeys, callOutcome, summarizeSources, legSources, sanitizeSources, IGNORED_HOST, masked };
