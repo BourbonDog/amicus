@@ -64,6 +64,11 @@ test('both fail: each is named with its cause', async () => {
   await expect(run(fetchFn, { pdf: true })).resolves.toEqual({ problem: 'Firecrawl: the page answered 404; Parallel: the page answered 404' });
 });
 
+test('limited is kept when the next reader succeeds', async () => {
+  const fetchFn = services({ parallel: limited, firecrawl: () => good.firecrawl(LONG) });
+  await expect(run(fetchFn)).resolves.toEqual({ text: LONG, by: 'firecrawl', limited: ['parallel'] });
+});
+
 test('limited lists who refused for too many requests', async () => {
   const fetchFn = services({ parallel: limited, firecrawl: gone.firecrawl });
   await expect(run(fetchFn)).resolves.toEqual({

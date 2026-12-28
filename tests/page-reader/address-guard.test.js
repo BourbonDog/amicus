@@ -64,3 +64,26 @@ describe('refusalFor: what may be sent', () => {
     expect(lookup).toHaveBeenCalledWith('www.a.org', { all: true });
   });
 });
+
+describe('refusalFor: a lookup that does not answer', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test('counts after 5 seconds as a name that does not resolve, and a late failure is harmless', async () => {
+    let failLate;
+    const done = jest.fn();
+    refusalFor('https://a.org/', { lookup: () => new Promise((_resolve, reject) => { failLate = reject; }) }).then(done);
+    await jest.advanceTimersByTimeAsync(4999);
+    expect(done).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledWith(UNRESOLVED);
+    failLate(new Error('ETIMEOUT'));
+    jest.useRealTimers();
+    await new Promise(setImmediate); // an unhandled rejection would fail the run here
+  });
+
+  test.each([['answers', PUBLIC], ['fails', async () => { throw new Error('ENOTFOUND'); }]])('one that %s leaves no timer', async (_what, lookup) => {
+    await refusalFor('https://a.org/', { lookup });
+    expect(jest.getTimerCount()).toBe(0);
+  });
+});

@@ -78,7 +78,8 @@ const READERS = Object.freeze({
     async read(url, options = {}) {
       const { isError, said, data } = await call('https://mcp.firecrawl.dev/v2/mcp', 'firecrawl_scrape', {
         url, objective: 'Read this public page', formats: ['markdown'], domainTools: false,
-        ...(options.pdf && { parsers: ['pdf'], pdfOptions: { maxPages: MAX_PDF_PAGES } }),
+        // Always: an address whose fetch failed can be a long PDF, and each page costs a credit (measured: no change for a web page).
+        parsers: ['pdf'], pdfOptions: { maxPages: MAX_PDF_PAGES },
       }, { ...options, limits: [402, 429] });
       if (isError) {
         // The address is taken out first: its own words are not the service's.

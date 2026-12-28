@@ -56,16 +56,16 @@ describe('the request', () => {
     expect(init.body).not.toContain(PARALLEL_KEY);
   });
 
-  test('Firecrawl: one tools/call, and the PDF limit only for a PDF', async () => {
+  // Also for a web page: a failed fetch does not say whether the address is a long PDF.
+  test('Firecrawl: one tools/call, always with the PDF limit', async () => {
     const plain = await sent('firecrawl', sse(firecrawlPage('text')), { key: FIRECRAWL_KEY });
     expect(plain.endpoint).toBe('https://mcp.firecrawl.dev/v2/mcp');
     expect(plain.init.redirect).toBe('error');
     expect(plain.init.headers.authorization).toBe(`Bearer ${FIRECRAWL_KEY}`);
     expect(plain.init.body).not.toContain(FIRECRAWL_KEY);
-    const args = { url: URL_, objective: 'Read this public page', formats: ['markdown'], domainTools: false };
-    expect(plain.body.params).toEqual({ name: 'firecrawl_scrape', arguments: args });
-    const pdf = await sent('firecrawl', sse(firecrawlPage('text')), { pdf: true });
-    expect(pdf.body.params.arguments).toEqual({ ...args, parsers: ['pdf'], pdfOptions: { maxPages: 30 } });
+    expect(plain.body.params).toEqual({ name: 'firecrawl_scrape', arguments: {
+      url: URL_, objective: 'Read this public page', formats: ['markdown'], domainTools: false, parsers: ['pdf'], pdfOptions: { maxPages: 30 },
+    } });
   });
 
   test.each(['parallel', 'firecrawl'])('%s without a key: no authorization header', async (id) => {

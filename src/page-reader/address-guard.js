@@ -9,6 +9,7 @@ const dns = require('node:dns/promises');
 const { IGNORED_HOST, cleaned, masked } = require('../utils/leg-sources');
 
 const PRIVATE = 'the address is private or local';
+const LOOKUP_MS = 5000;
 
 // IPv4: private, loopback, link-local, carrier-grade NAT, documentation, benchmarking, multicast and reserved.
 const V4 = new BlockList();
@@ -49,7 +50,16 @@ async function refusalFor(url, { lookup = dns.lookup } = {}) {
   if (isIP(host)) { return isPublic(host) ? null : PRIVATE; }
   if (!host.includes('.') || IGNORED_HOST.test(host)) { return PRIVATE; }
   let found;
-  try { found = await lookup(host, { all: true }); } catch { found = []; }
+  let timer;
+  try {
+    // The race also takes a rejection that comes after the time is up.
+    found = await Promise.race([lookup(host, { all: true }), new Promise(resolve => { timer = setTimeout(resolve, LOOKUP_MS, []); })]);
+  } catch {
+    found = [];
+  } finally {
+    // Named mutant "LOOKUPTIMERKEPT": drop this line; reddens tests/page-reader/address-guard.test.js "one that answers leaves no timer".
+    clearTimeout(timer);
+  }
   if (!found.length) { return 'the host name does not resolve'; }
   // Named mutant "ANYPUBLIC": `some` for `every`; reddens tests/page-reader/address-guard.test.js "a name resolving to one private address among public ones".
   return found.every(entry => isPublic(entry.address)) ? null : PRIVATE;
