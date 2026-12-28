@@ -41,13 +41,13 @@ test('a page that opens is what it is without the plugin: also an image, one the
 });
 
 test.each([
-  ['404', 'PARALLEL'],
+  ['404', 'PARALLEL', {}],
   ['403', 'FIRECRAWL', { readerLimited: ['parallel'] }],
-  ['redir404', 'PARALLEL'],
-  ['stalls', 'PARALLEL'],
-  ['thin', 'PARALLEL'],
-  ['broken', 'PARALLEL'],
-  ['pdf', 'FIRECRAWL'],
+  ['redir404', 'PARALLEL', {}],
+  ['stalls', 'PARALLEL', {}],
+  ['thin', 'PARALLEL', {}],
+  ['broken', 'PARALLEL', {}],
+  ['pdf', 'FIRECRAWL', {}],
 ])('%s reaches the model as the reader\'s text, from %s', (name, by, metadata) => {
   const row = got.reader.rows[name];
   expect(row).toMatchObject({ status: 'completed', url: `SITE/${name}`, title: `SITE/${name} (text/markdown)` });
