@@ -221,6 +221,7 @@ describe('a page with almost no text', () => {
   test('a very long text from the reader is cut', async () => {
     const t = await setup(...thin('Lost', { text: `${'x'.repeat(51199)}\u{1F600}${'y'.repeat(1e6)}`, by: 'parallel' }));
     const { output, metadata } = await t.webfetch({ url: PAGE });
+    expect(output.length).toBeLessThan(52000); // first: jest needs minutes to show how two very long texts differ
     expect(output).toBe(`${'x'.repeat(51199)}\ufffd\n\n[Only the first 51200 characters of this page were kept.]`);
     expect(metadata.truncated).toBe(true);
   });
