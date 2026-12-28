@@ -163,6 +163,10 @@ src/
 │   ├── pack-run-fields.js  # What `pack save --from-run` may keep from a run's own documents.
 │   ├── pack-store.js
 │   └── pack-validate.js
+├── page-reader/
+│   ├── address-guard.js  # May an address be sent to an outside page reader (issue 377)? Not when it holds a secret or points into a private network.
+│   ├── read-page.js  # A page's text from an outside reader (issue 377): the address guard, then one reader after the other.
+│   └── readers.js  # The two outside reading services (issue 377): one JSON-RPC `tools/call` each, in the shapes measured 2026-12-28.
 ├── prompts/
 │   └── cowork-agent-prompt.js  # Cowork Agent Prompt
 ├── sidecar/
@@ -862,6 +866,9 @@ evals/
 | `pack/pack-run-fields.js` | What `pack save --from-run` may keep from a run's own documents. | `isBareTemplateName()`, `fenceRunPack()`, `DROPPED_TEMPLATE_WARNING` |
 | `pack/pack-store.js` |  | `packsDir()`, `canonicalHash()`, `resolvePackRef()`, `readPack()`, `writePack()` |
 | `pack/pack-validate.js` |  | `validatePack()`, `KIND_OPTIONS`, `KINDS` |
+| `page-reader/address-guard.js` | May an address be sent to an outside page reader (issue 377)? Not when it holds a secret or points into a private network. | `refusalFor()` |
+| `page-reader/read-page.js` | A page's text from an outside reader (issue 377): the address guard, then one reader after the other. | `readOutside()` |
+| `page-reader/readers.js` | The two outside reading services (issue 377): one JSON-RPC `tools/call` each, in the shapes measured 2026-12-28. | `READERS`, `orderFor()` |
 | `prompts/cowork-agent-prompt.js` | Cowork Agent Prompt | `buildCoworkAgentPrompt()` |
 | `sidecar/aliases-owner-gate.js` | The refusal gate for `amicus aliases --review --owner` (#238 D8), split out | `ownerGate()`, `isSourceCheckout()`, `defaultGit()` |
 | `sidecar/aliases-owner-sink.js` | The owner-mode write path for `amicus aliases --review --owner` (#238 D8), | `commit()`, `askRulings()` |

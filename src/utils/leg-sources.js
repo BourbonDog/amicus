@@ -294,4 +294,4 @@ function sanitizeSources(x) {
   };
 }
 
-module.exports = { addressesIn, addressKey, addressKeys, callOutcome, summarizeSources, legSources, sanitizeSources };
+module.exports = { addressesIn, addressKey, addressKeys, callOutcome, summarizeSources, legSources, sanitizeSources, IGNORED_HOST, cleaned, masked };
