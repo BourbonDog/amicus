@@ -14,16 +14,7 @@
  */
 'use strict';
 
-/**
- * Mask a raw secret the same way api-key-store's readApiKeyHints does: first
- * 8 chars visible, the rest replaced with bullets. Never returns the full value.
- * @param {string} key
- * @returns {string}
- */
-function maskKey(key) {
-  const visible = key.slice(0, 8);
-  return visible + '•'.repeat(Math.max(0, Math.min(key.length - 8, 12)));
-}
+const { maskKey } = require('./utils/env-raw-store');
 
 /**
  * Render the 'Local providers:' block appended to 'amicus key' (no-args list
@@ -62,14 +53,17 @@ function formatLocalKeyList(localProviders, envEntries) {
  */
 async function handleLocalKey(entry, provider, args) {
   const { saveRawEnv, removeRawEnv } = require('./utils/api-key-store');
-  const { deriveKeyEnv } = require('./utils/local-providers');
+  const { deriveKeyEnv, sharedKeyHolder } = require('./utils/local-providers');
   const envVar = entry.apiKeyEnv || deriveKeyEnv(provider);
 
   if (args.remove) {
     // Loaded before the .env line goes: an unreadable config must stop here, with nothing changed.
     const { loadConfigForWrite, saveConfig } = require('./utils/config');
     const config = loadConfigForWrite() || {};
-    removeRawEnv(envVar);
+    // As `provider remove` does: the line stays for another provider that uses it.
+    const sharedWith = sharedKeyHolder(config.providers, provider, envVar);
+    const notes = sharedWith ? [] : require('./utils/service-key-status').releasedKeyNotes(envVar);
+    if (!sharedWith) { for (const name of require('./utils/web-search').keyLinesOf(envVar)) { removeRawEnv(name); } }
     // B3 (whole-branch review): clear the apiKeyEnv stamp too, not just the .env
     // line, so --remove is symmetric with `amicus key <token>` (which stamps
     // apiKeyEnv onto config.providers[id] the first time a bearer is added — see
@@ -91,7 +85,8 @@ async function handleLocalKey(entry, provider, args) {
       saveConfig(config);
     }
     if (args.json) { process.stdout.write(`${JSON.stringify({ ok: true, removed: provider })}\n`); }
-    else { process.stdout.write(`Removed bearer for '${provider}'.\n`); }
+    else { process.stdout.write(`Removed bearer for '${provider}'.${sharedWith ? ` Kept '${envVar}' in .env — still used by provider '${sharedWith}'.` : ''}\n`); }
+    for (const line of notes) { process.stderr.write(`${line}\n`); }
     return;
   }
 

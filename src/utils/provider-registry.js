@@ -55,6 +55,11 @@ const PROVIDER_KEY_MAP = Object.fromEntries(PROVIDERS.map(p => [p.id, { key: p.e
 const KNOWN_PROVIDERS = PROVIDERS.map(p => p.id);
 const PROVIDER_FAMILY_NAMES = Object.fromEntries(PROVIDERS.map(p => [p.id, p.familyName]));
 
+/** Legacy key names that have been renamed (old -> new) */
+const LEGACY_KEY_NAMES = {
+  'GEMINI_API_KEY': 'GOOGLE_GENERATIVE_AI_API_KEY'
+};
+
 module.exports = {
   PROVIDERS,
   isDirectProvider,
@@ -64,4 +69,5 @@ module.exports = {
   PROVIDER_KEY_MAP,
   KNOWN_PROVIDERS,
   PROVIDER_FAMILY_NAMES,
+  LEGACY_KEY_NAMES,
 };

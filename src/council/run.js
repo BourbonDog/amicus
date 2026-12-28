@@ -171,14 +171,14 @@ async function runCouncil(options, deps = {}) {
     });
     emitStageTerminal(o.runDir, o.runId, 'stage1', s1Status, o.lenses ? null : `${o.runId}-s1`, o.follow);
     if (signalled || s1.aborted) { return finalize(s1.aborted || signalled); }
+    require('./seat-sources').recordSeatSources(o, s1.reviews, degrade); // 379: before the quorum and cost gates: a run that stops there keeps the rows in run.json, though it gets no verdict.json
+
     if (s1.reviews.length < 2) {
       return finalize(1, {
         code: 'COUNCIL_QUORUM',
         message: `Only ${s1.reviews.length} Stage-1 review(s) survived; a council needs at least 2`,
       });
     }
-
-    require('./seat-sources').recordSeatSources(o, s1.reviews); // 379: before the cost gate: a run that stops there keeps the rows in run.json, though it gets no verdict.json
 
     // ---- Cost gate: Stage 2 is a paid launch; no tally exists yet (spec §4) ----
     noticeUnknownSpend(); // v4.4: warn EARLY on a long run, not only at finalize

@@ -39,10 +39,11 @@ describe('the log line of a finished web call', () => {
     ['no address', failed('Invalid arguments', { nope: 1 }), 'webfetch: could not be opened'],
     ['a search', part('websearch', { status: 'completed', input: { query: 'q' }, output: '{"results":[]}' }), 'websearch: results received'],
     ['a failed search', part('websearch', { status: 'error', input: { query: 'q' }, error: 'x' }), 'websearch: failed'],
+    ['a search Exa refused in a finished call', part('websearch', { status: 'completed', input: { query: 'q' }, output: 'web_search_exa error (429): x' }), 'websearch: failed'],
   ])('%s', (_name, p, content) => {
     const { results } = mirror([p]);
     expect(results.map((l) => l.content)).toEqual([content]);
-    expect(results[0].isError).toBe(p.state.status === 'error');
+    expect(results[0].isError).toBe(/failed|could not/.test(content));
   });
 
   // Named mutant "WEBCALLSILENT": no warning in the catch.

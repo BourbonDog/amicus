@@ -42,6 +42,17 @@ function isBlankSecret(value) {
   return String(value).trim() === '';
 }
 
+/**
+ * A key for display: the first 8 characters, then bullets. Never the full value: the last 4 are always hidden.
+ * Named mutant "SHORTSHOWN": `const shown = 8`; reddens tests/env-raw-store-mask-key.test.js.
+ * @param {string} key
+ * @returns {string}
+ */
+function maskKey(key) {
+  const shown = Math.max(0, Math.min(8, key.length - 4));
+  return key.slice(0, shown) + '•'.repeat(Math.min(key.length - shown, 12));
+}
+
 /** A failed .env read or write, in words: which file, why, and what to do next. */
 function storeError(action, envPath, err) {
   const wrapped = new Error(`Could not ${action} ${envPath} (${err.code || err.message}), so nothing was changed. ` +
@@ -171,5 +182,5 @@ function removeRawEnv(envVar, deps) {
 
 module.exports = {
   saveRawEnv, removeRawEnv, upsertEnvLine, deleteEnvLine,
-  isBlankSecret, isTestWriteToRealKeyStore, assertNotTestWriteToRealKeyStore,
+  isBlankSecret, maskKey, isTestWriteToRealKeyStore, assertNotTestWriteToRealKeyStore,
 };

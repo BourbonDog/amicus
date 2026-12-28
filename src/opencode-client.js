@@ -163,7 +163,7 @@ async function createSession(client, directory, taskId) {
   });
 
   if (result.error) {
-    throw new Error(result.error.message || 'Failed to create session');
+    throw new Error(require('./utils/redact-provider-error').redactProviderError(result.error.message) || 'Failed to create session');
   }
 
   // Handle both direct ID and nested session.id
@@ -880,11 +880,22 @@ async function startServer(options = {}) {
   // #376: an engine whose agents may search gets the search variables too, the same way
   // (utils/web-search.js): the ones its run settled, else the setting as it is now. Any other engine gets none.
   // Named mutant "GIVENVARSIGNORED": drop `options.webSearchVars ||`; reddens tests/opencode-client-web-search.test.js "variables the caller settled win ...".
-  const { resolveWebSearch, agentsMaySearch, withWebSearchVars } = require('./utils/web-search');
+  const { resolveWebSearch, agentsMaySearch, withWebSearchVars, heldKeyVars } = require('./utils/web-search');
   const searchVars = agentsMaySearch(options.agents) ? options.webSearchVars || resolveWebSearch().vars : {};
-  const sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,
-    () => withOutputTokenFlag(outputBudget, () => withWebSearchVars(searchVars,
-      () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))))));
+  // Issue 377: nothing else keeps a local provider's key from the search service. Every engine starts here.
+  // Named mutant "HELDATSPAWN": drop heldKeyVars; reddens tests/opencode-client-web-search.test.js "a local provider's key ... under another name ...".
+  const spawnVars = { ...searchVars, ...heldKeyVars() };
+  let sdkServer;
+  try {
+    sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,
+      () => withOutputTokenFlag(outputBudget, () => withWebSearchVars(spawnVars,
+        () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))))));
+  } catch (err) {
+    // Every caller writes this message to a file, so it is masked once, here (issue 377).
+    // Named mutant "STARTERRORRAW": drop this line; reddens tests/engine-error-keys.test.js "an engine that will not start ...".
+    require('./utils/engine-start-error').maskStartError(err);
+    throw err;
+  }
   const { logger } = require('./utils/logger');
   logger.debug('OpenCode server started', {
     startMs: Date.now() - startedAt,

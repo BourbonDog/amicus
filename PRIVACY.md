@@ -56,7 +56,8 @@ transmitted to the author.
 - **API keys** — the provider keys you supply are stored locally (for example in
   a `.env` file or your local config) and are used only to authenticate your
   requests to the providers you selected. They are never sent anywhere except
-  the corresponding provider's own API.
+  the corresponding provider's own API. A Parallel key for web search, if you save one, is
+  stored in the same place (see "Web search" below).
 - **A temporary copy of your repository** — for a council review whose seats read
   a copy (by default, a review inside a git repository), the files they may read, kept in your system
   temporary folder with a small `amicus-tree-<id>.owner.json` file beside it,
@@ -105,9 +106,9 @@ query, which then reaches that web host or search provider. On a council run who
 web, the addresses each seat opened or cited are listed in the report, and can go to the providers
 of the judges and the chair, including what is in their query part (what follows `?`). In that
 summary, a value is masked when its parameter's name says it is a secret or a session id (`token`,
-`api_key`, `signature`, `sessionid` and the like). Apart from a few kinds of API key that amicus knows by
-their form, masking goes by that name alone, so a secret in the path of the address, or under another
-name, is not masked. The seat's own saved log keeps the address as the seat wrote it, and so does its review. By default, on a review run with a copy, the judges and
+`api_key`, `signature`, `sessionid` and the like). So is a key that amicus holds or knows by its
+form, wherever it is in the address. Any other secret in the path of the address, or under another
+name, is not masked. The seat's own saved log keeps the address as the seat wrote it, keys included, and so does its review. By default, on a review run with a copy, the judges and
 the debate legs can also open files in the copy, with `read`, `glob` and `grep` and no other tools: a
 judge or debate leg never has `webfetch` or `websearch`. The judges are the models that reviewed as
 seats, and a judge may open files it did not open as a seat. The file names and file contents
@@ -210,6 +211,14 @@ searches by default, and its local seats can search too.
 
 - **To whom:** [Parallel](https://parallel.ai) (`search.parallel.ai`) by default, or
   [Exa](https://exa.ai) (`mcp.exa.ai`) if you choose it. You need no key or account for either.
+- **With your own Parallel key** (optional): the key goes to Parallel with each search, so your searches
+  are tied to your Parallel account. It goes to nobody else. When amicus tests the key, as it does when
+  you save it, it sends Parallel one request with the key and amicus's name and version, and no search.
+  All this is also true of a `PARALLEL_API_KEY` that is already in your environment for other work: searches
+  use it, and are billed to its account.
+- **With an Exa key** that you set yourself (`EXA_API_KEY`; amicus does not save one): the key is part of
+  the address of each request to Exa. If a connection drops, the error with the whole key goes to the
+  provider of the model that searched, and stays in amicus's own database (`amicus.db`) on your machine.
 - **When:** each time a seat calls its search tool.
 - **What:** the search query, which can quote your briefing or, on a run given local `--tools` or a
   review run with a copy of your repository, files the seat read. Parallel also gets a session id and

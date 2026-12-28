@@ -10,8 +10,10 @@
 'use strict';
 
 const {
-  PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, getLocalProviders,
+  PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, abandonedKeyLines, sharedKeyHolder, getLocalProviders,
 } = require('./utils/local-providers');
+const { serviceOfVar, keyLinesOf } = require('./utils/web-search');
+const { releasedKeyNotes } = require('./utils/service-key-status');
 
 function realDeps() {
   return {
@@ -94,6 +96,14 @@ async function doAdd(id, args, d) {
   }
   // Loaded before the bearer is stored: an unreadable config must stop here, with nothing changed.
   const config = d.loadConfig() || {};
+  // A search key can be saved under that name: a provider may keep it, never take it (issue 377).
+  // Named mutant "SEARCHNAMETAKEN": drop this refusal; reddens tests/local-key-search-variable.test.js "provider add --bearer-env ...".
+  const old = Object.entries(config.providers || {}).find(([other]) => other === id);
+  if (args['bearer-env'] && serviceOfVar(args['bearer-env']) && !(old && old[1] && old[1].apiKeyEnv === args['bearer-env'])) {
+    d.warn(`${args['bearer-env']} is the name of a web search key, so a local provider cannot use it. ` +
+      `Choose another name for --bearer-env, such as ${deriveKeyEnv(id)}. Nothing was changed.`);
+    return 1;
+  }
   // Persist the bearer FIRST so a rejected env-var name aborts before we write config.
   // M12: saveRawEnv returns {success:false,error} WITHOUT throwing — mirror the
   // direct-vendor path (cli-handlers.js:156) and bail before saveConfig.
@@ -101,6 +111,9 @@ async function doAdd(id, args, d) {
     const saved = d.saveApiKey(built.entry.apiKeyEnv, built.bearerValue);
     if (saved && saved.success === false) { d.warn(saved.error); return 1; }
   }
+  const abandoned = abandonedKeyLines(config.providers, id, v.normalized.apiKeyEnv);
+  const notes = releasedKeyNotes(abandoned[0]);
+  for (const name of abandoned) { d.removeApiKey(name); }
   config.providers = config.providers || {};
   config.providers[id] = v.normalized;
   // B7/D4: do NOT seed config.default here. A bare id is unresolvable by resolveModel
@@ -108,6 +121,7 @@ async function doAdd(id, args, d) {
   // on a successful probe) writes that pair (alias first, then default). Seeding it
   // before the probe permanently breaks every later keyless start/fanout/continue.
   d.saveConfig(config);
+  for (const line of notes) { d.warn(line); }
   // Probe (best-effort; a failure never blocks the save — air-gap rule).
   const probe = await d.probe({ ...v.normalized, id }, { timeoutMs: 2000, bearer: built.bearerValue });
   if (probe.status === 'ok') {
@@ -164,21 +178,22 @@ function doRemove(id, args, d) {
   // above is gone -- isLocalProvider/getLocalProviders derive local-id status from
   // config.providers on every call. Remove the bearer ourselves instead, UNLESS a
   // sibling id still shares this apiKeyEnv via --bearer-env, in which case deleting
-  // the line would break that sibling. Iterate remaining OWN keys only (trap #6).
+  // the line would break that sibling.
   let bearerRemoved = false;
   let sharedWith = null;
+  let notes = [];
   if (entry.apiKeyEnv) {
-    sharedWith = Object.keys(providers).find((otherId) => {
-      const other = providers[otherId];
-      return other && other.apiKeyEnv === entry.apiKeyEnv;
-    }) || null;
+    sharedWith = sharedKeyHolder(providers, id, entry.apiKeyEnv);
     if (!sharedWith) {
-      d.removeApiKey(entry.apiKeyEnv);
+      notes = releasedKeyNotes(entry.apiKeyEnv);
+      for (const name of keyLinesOf(entry.apiKeyEnv)) { d.removeApiKey(name); }
       bearerRemoved = true;
     }
   }
   // Saved AFTER the bearer: if that delete fails (it throws), nothing has changed and `remove` can be re-run.
   d.saveConfig(config);
+
+  for (const line of notes) { d.warn(line); }
 
   if (args.json) {
     d.emitJson({ ok: true, removed: id, bearerRemoved });

@@ -102,6 +102,7 @@ src/
 │   ├── run-text.js  # A council run's own text, with control and bidi characters removed before it is shown.
 │   ├── run-verdict-files.js
 │   ├── run.js
+│   ├── search-limited-note.js
 │   ├── seat-dir.js  # The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5).
 │   ├── seat-sources.js  # One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379).
 │   ├── seat-tools.js
@@ -304,6 +305,7 @@ src/
 │   ├── doctor-opencode-checks.js  # The two doctor rows about what Amicus's engine shares with an OpenCode on the same machine
 │   ├── doctor-output-budget-check.js  # #218 PR 2: the 'output-budget' doctor row.
 │   ├── doctor-summary.js  # Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the
+│   ├── doctor-web-search-check.js  # Doctor's 'web-search' row (issue 377): the service searches use now, and whether it has a key. No network, never a key.
 │   ├── dropped-members.js  # ONE home for the sentence that says a council preset member was not seated.
 │   ├── engine-db.js  # amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db.
 │   ├── engine-ensure.js  # ensureEngine() — runtime engine self-heal at server start (report #2).
@@ -327,6 +329,7 @@ src/
 │   ├── engine-repair.js  # Engine self-heal primitive (report #2): make the opencode engine present ON
 │   ├── engine-skew-records.js  # Server identity and the bounded store of standing engine-skew records.
 │   ├── engine-skew.js  # Runtime detection of an opencode ENGINE version skew: server vs installed.
+│   ├── engine-start-error.js  # What the engine printed when it would not start, without the keys in it (issue 377). The SDK puts that text in its
 │   ├── engine-variants.js  # The effort lever (#218 PR 4): --thinking sent as the engine's variant field, validated against the engine's own declaration.
 │   ├── env-loader.js  # Credential Loader
 │   ├── env-num.js
@@ -421,6 +424,8 @@ src/
 │   ├── same-name-notice.js  # A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses.
 │   ├── secret-patterns.js  # The secret shapes amicus recognises, in ONE list for the commit gate and the redactor.
 │   ├── server-setup.js  # Server Setup Utilities
+│   ├── service-key-status.js  # What to tell the user about a search service's key (issue 377), for `amicus key` and the setup window alike: whether the
+│   ├── service-keys.js  # Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search.
 │   ├── session-abort.js  # Session abort utilities: signal handler installation and terminal metadata writes.
 │   ├── session-index-prune.js
 │   ├── session-index-tmp-sweep.js
@@ -469,6 +474,7 @@ src/
 ├── cli-handlers-fanout.js  # CLI handler for the fanout command (multi-model parallel runs).
 ├── cli-handlers-init.js  # `amicus init [--claude] [--desktop] [--json]` (v4.2 §4.8, C2). Re-runs the
 ├── cli-handlers-key-local.js  # amicus key <localId> — bearer lifecycle for a config-defined local /
+├── cli-handlers-key-service.js  # `amicus key parallel` (save, or --remove), `amicus key exa` (why there is none), and the "Web search:" block of `amicus key` (issue 377).
 ├── cli-handlers-pack.js
 ├── cli-handlers-provider.js  # `amicus provider add|list|test|remove` (v4.2 §4.6): configure local /
 ├── cli-handlers-resume-continue.js  # CLI Resume/Continue Handlers (B21-rest extraction)
@@ -546,6 +552,7 @@ electron/
 ├── ipc-aliases.js  # IPC for the setup wizard's "Needs review" section (issue 238 D9, Phase 3).
 ├── ipc-guard.js  # IPC Guard Helpers
 ├── ipc-keys.js  # Key IPC handlers for the setup window: `sidecar:validate-key`,
+├── ipc-service-keys.js  # The setup window's web search key (issue 377): what the key handlers do when the card is a web service, not a model provider.
 ├── ipc-setup-local.js  # IPC handlers for the Electron wizard's "Local server" card (Task 13, v4.2 §4.6).
 ├── ipc-setup.js  # IPC Setup Handlers
 ├── ipc-workspace.js  # Council Workspace IPC (v4.4 §4.5) — all seven workspace: channels.
@@ -671,6 +678,7 @@ evals/
 | `cli-handlers-fanout.js` | CLI handler for the fanout command (multi-model parallel runs). | `handleFanout()` |
 | `cli-handlers-init.js` | `amicus init [--claude] [--desktop] [--json]` (v4.2 §4.8, C2). Re-runs the | `handleInit()` |
 | `cli-handlers-key-local.js` | amicus key <localId> — bearer lifecycle for a config-defined local / | `handleLocalKey()`, `formatLocalKeyList()`, `maskKey()` |
+| `cli-handlers-key-service.js` | `amicus key parallel` (save, or --remove), `amicus key exa` (why there is none), and the "Web search:" block of `amicus key` (issue 377). | `isServiceKeyCommand()`, `handleServiceKey()`, `formatServiceKeyList()` |
 | `cli-handlers-pack.js` |  | `handlePack()` |
 | `cli-handlers-provider.js` | `amicus provider add|list|test|remove` (v4.2 §4.6): configure local / | `handleProvider()`, `isLoopbackUrl()`, `isPlaintextRemote()` |
 | `cli-handlers-resume-continue.js` | CLI Resume/Continue Handlers (B21-rest extraction) | `handleResume()`, `handleContinue()` |
@@ -807,12 +815,13 @@ evals/
 | `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `runTextBlock()`, `sanitizeRunText()`, `escapeJsonText()`, `terminalJson()` |
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
+| `council/search-limited-note.js` |  | `searchLimitedNote()` |
 | `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCE_NEUTRAL()`, `treeSeatSentence()`, `treeSourceOf()`, `TREE_TOOL_IDS`, `seatDirectory()` |
 | `council/seat-sources.js` | One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379). | `seatSourcesOf()`, `recordSeatSources()`, `judgeSourcesSection()`, `chairSourcesSection()`, `priorSourcesOpts()` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
 | `council/seat-web-search.js` | Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this | `hasHostedModel()`, `settleWebSearch()`, `webSearchLine()`, `webSearchRecord()`, `mcpWebSearch()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
-| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `describeSources()` |
+| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `describeSources()`, `plural()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
@@ -990,6 +999,7 @@ evals/
 | `utils/doctor-opencode-checks.js` | The two doctor rows about what Amicus's engine shares with an OpenCode on the same machine | `evaluateEngineDb()`, `evaluateOpencodeConfig()`, `rows()`, `doctorDeps()` |
 | `utils/doctor-output-budget-check.js` | #218 PR 2: the 'output-budget' doctor row. | `evaluateOutputBudget()` |
 | `utils/doctor-summary.js` | Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the | `summarizeDoctor()` |
+| `utils/doctor-web-search-check.js` | Doctor's 'web-search' row (issue 377): the service searches use now, and whether it has a key. No network, never a key. | `evaluateWebSearch()` |
 | `utils/dropped-members.js` | ONE home for the sentence that says a council preset member was not seated. | `droppedMemberWhat()`, `droppedMemberReason()`, `droppedMemberLine()` |
 | `utils/engine-db.js` | amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db. | `ENGINE_DB_NAME`, `withEngineDb()`, `engineDbRecord()`, `engineDbForResume()`, `normalizeEngineDb()` |
 | `utils/engine-ensure.js` | ensureEngine() — runtime engine self-heal at server start (report #2). | `ensureEngine()`, `_resetEnsureEngine()` |
@@ -1013,8 +1023,9 @@ evals/
 | `utils/engine-repair.js` | Engine self-heal primitive (report #2): make the opencode engine present ON | `repairEngine()`, `findDonor()`, `engineSourceRoot()`, `copyEnginePackages()`, `runningPkgDir()` |
 | `utils/engine-skew-records.js` | Server identity and the bounded store of standing engine-skew records. | `serverKeyForClient()`, `currentEngineSkew()`, `skewForKey()`, `rememberSkew()`, `forgetSkew()` |
 | `utils/engine-skew.js` | Runtime detection of an opencode ENGINE version skew: server vs installed. | `noteSessionVersion()`, `currentEngineSkew()`, `serverKeyForClient()`, `formatSkewWarning()`, `formatSkewSuffix()` |
+| `utils/engine-start-error.js` | What the engine printed when it would not start, without the keys in it (issue 377). The SDK puts that text in its | `maskStartError()` |
 | `utils/engine-variants.js` | The effort lever (#218 PR 4): --thinking sent as the engine's variant field, validated against the engine's own declaration. | `VARIANT_LEVELS`, `VariantRefusedError()`, `readModelDeclaration()`, `checkVariant()`, `formatUnverifiedVariantNote()` |
-| `utils/env-loader.js` | Credential Loader | `loadCredentials()`, `refreshCredentials()`, `credentialGeneration()` |
+| `utils/env-loader.js` | Credential Loader | `suppliedValue()`, `loadCredentials()`, `refreshCredentials()`, `credentialGeneration()` |
 | `utils/env-num.js` |  | `envNumber()` |
 | `utils/env-raw-store.js` | Arbitrary-env-var writes to the amicus .env (local-provider bearers, v4.2 §4.6). | `saveRawEnv()`, `removeRawEnv()`, `upsertEnvLine()`, `deleteEnvLine()`, `isBlankSecret()` |
 | `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `assertTestAuthJsonInTempDir()`, `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()` |
@@ -1046,7 +1057,7 @@ evals/
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
 | `utils/live-probes.js` | The single gate on outbound AUTHENTICATED network probes made by diagnostics | `enableLiveProbes()`, `liveProbesAllowed()`, `_resetLiveProbes()` |
 | `utils/local-probe.js` |  | `probeLocalProvider()`, `listLocalModels()` |
-| `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `validateProviderEntry()`, `resolveLocalRouteInputs()` |
+| `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `abandonedKeyLines()`, `sharedKeyHolder()` |
 | `utils/logger.js` | Structured Logger Module | `logger`, `LOG_LEVELS` |
 | `utils/machine-token.js` | This machine's token: a random id (128 bits, hex) amicus creates once per machine and user, so a process | `TOKEN_FILE`, `STALE_MS`, `tokenDir()`, `machineToken()` |
 | `utils/mcp-discovery.js` | MCP Discovery - Discovers MCP servers from parent LLM configuration | `discoverParentMcps()`, `discoverClaudeCodeMcps()`, `discoverCoworkMcps()`, `hasAmicusRegistration()`, `readAmicusMcpConfig()` |
@@ -1093,7 +1104,7 @@ evals/
 | `utils/provider-registry.js` | Provider-capability registry — the single source of truth for provider | `PROVIDERS`, `isDirectProvider()`, `listDirectProviders()`, `splitVendorId()`, `PROVIDER_ENV_MAP` |
 | `utils/quick-picks.js` | Quick-pick resolution (wizard Step 2) — resolves each curated family to | `compareIdsDesc()`, `canonicalRoutesFor()`, `pickCurrent()`, `resolveQuickPicks()`, `toStorableRoute()` |
 | `utils/read-slice.js` | Byte-bounded slicing for amicus_read (15a.3 / B17). | `sliceForRead()`, `READ_CAP_BYTES` |
-| `utils/redact-provider-error.js` | #256 item 4: strip key IDENTIFIERS out of a provider's error text before it | `redactProviderError()`, `redactErrorBody()` |
+| `utils/redact-provider-error.js` | #256 item 4: strip key IDENTIFIERS out of a provider's error text before it | `redactProviderError()`, `redactErrorBody()`, `holdKeyName()`, `holdReleasedKey()` |
 | `utils/remediation-hints.js` |  |  |
 | `utils/result-schema-rebuild.js` |  | `buildRunResultFromSession()`, `buildWaveResultFromSession()` |
 | `utils/result-schema-version.js` | The single SCHEMA_VERSION constant shared by result-schema.js and | `SCHEMA_VERSION` |
@@ -1107,6 +1118,8 @@ evals/
 | `utils/same-name-notice.js` | A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses. | `PROGRAM_NAMES`, `sameNamePrograms()`, `noticeSameNamePrograms()`, `_resetForTests()` |
 | `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `ensurePortAvailable()` |
+| `utils/service-key-status.js` | What to tell the user about a search service's key (issue 377), for `amicus key` and the setup window alike: whether the | `ownEnvironmentKey()`, `savedKeyNotes()`, `removedKeyNotes()`, `releasedKeyNotes()` |
+| `utils/service-keys.js` | Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search. | `SERVICE_KEYS`, `isServiceKey()`, `serviceKeyHolder()`, `serviceKeyRefusal()`, `readServiceKeyHints()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()`, `IDLE_BACKSTOP_REASON` |
 | `utils/session-index-prune.js` |  | `listStaleSessionIndexEntries()`, `pruneStaleSessionIndexEntries()`, `evaluateSessionIndexPrune()` |
 | `utils/session-index-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionIndexTmpFiles()`, `unlinkSessionIndexTmp()`, `evaluateSessionIndexTmpSweep()` |
@@ -1130,7 +1143,7 @@ evals/
 | `utils/updater.js` | Updater Module | `initUpdateCheck()`, `getUpdateInfo()`, `notifyUpdate()`, `performUpdate()` |
 | `utils/validators.js` | Input Validators | `flagValueError()`, `VALID_AGENT_MODES`, `PROVIDER_KEY_MAP`, `VARIANT_LEVELS`, `TASK_ID_PATTERN` |
 | `utils/version-info.js` | After an `npm i -g amicus` upgrade, a long-lived MCP server process keeps | `RUNNING_VERSION()`, `readOnDiskVersion()`, `versionWarning()`, `PKG_PATH()` |
-| `utils/web-search.js` | Which web search service a run's seats may use, and the engine variables that turn it on (#376). | `WEB_SEARCH_CONFIG_KEY`, `resolveWebSearch()`, `agentsMaySearch()`, `withWebSearchVars()`, `webSearchNotice()` |
+| `utils/web-search.js` | Which web search service a run's seats may use, and the engine variables that turn it on (#376). | `WEB_SEARCH_CONFIG_KEY`, `SERVICE_KEY_VARS`, `resolveWebSearch()`, `agentsMaySearch()`, `withWebSearchVars()` |
 | `workspace/artifact-guard.js` | Council Workspace — artifact read guard (v4.4 §4.5 workspace:read-artifact). | `artifactAllowlist()`, `isSeatTable()`, `readRunArtifact()`, `isRealpathContained()`, `FIXED_ARTIFACTS` |
 | `workspace/artifact-names.js` | Council Workspace — artifact NAME derivation (v4.8 PR5a). | `artifactAllowlist()`, `isSeatTable()`, `orphanExonerations()`, `FIXED_ARTIFACTS`, `DEBATE_ARTIFACTS` |
 | `workspace/blind-mode.js` | Council Workspace — blind-mode name mapping (v4.4 §6.3). | `buildNamePairs()`, `labelFor()`, `pairFor()` |

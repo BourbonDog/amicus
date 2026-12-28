@@ -28,6 +28,7 @@ describe('env-loader', () => {
     delete process.env.ANTHROPIC_API_KEY;
     delete process.env.DEEPSEEK_API_KEY;
     delete process.env.GEMINI_API_KEY;
+    delete process.env.PARALLEL_API_KEY;
     // Fresh require each test to avoid module caching
     jest.resetModules();
     // os.homedir() is not moved by HOME inside jest, so an unmocked reader opens the real auth.json.
@@ -161,6 +162,17 @@ describe('env-loader', () => {
     expect(process.env.OPENROUTER_API_KEY).toBe('sk-or-from-file');
   });
 
+  // Named mutant "SERVICEKEYNOTLOADED": drop the service names in fillUnset; both reddened.
+  it('loads a saved Parallel key, and never over the user\'s own (issue 377)', () => {
+    fs.writeFileSync(path.join(tmpDir, '.env'), 'PARALLEL_API_KEY=fake-saved\n', { mode: 0o600 });
+    loadCredentials();
+    expect(process.env.PARALLEL_API_KEY).toBe('fake-saved');
+
+    process.env.PARALLEL_API_KEY = 'fake-shell';
+    loadCredentials();
+    expect(process.env.PARALLEL_API_KEY).toBe('fake-shell');
+  });
+
   describe('refreshCredentials (issue 374)', () => {
     let loader;
     const writeEnv = (text) => fs.writeFileSync(path.join(tmpDir, '.env'), text, { mode: 0o600 });
@@ -181,6 +193,20 @@ describe('env-loader', () => {
       expect(loader.refreshCredentials()).toBe(true);
       expect(process.env.OPENROUTER_API_KEY).toBe('fake-newer');
       expect(loader.credentialGeneration()).toBe(2);
+    });
+
+    it('adds, replaces and removes a saved Parallel key, and leaves the user\'s own alone (issue 377)', () => {
+      loader.loadCredentials();
+      for (const [text, value] of [['PARALLEL_API_KEY=fake-old\n', 'fake-old'], ['PARALLEL_API_KEY=fake-new\n', 'fake-new'], ['', undefined]]) {
+        writeEnv(text);
+        expect(loader.refreshCredentials()).toBe(true);
+        expect(process.env.PARALLEL_API_KEY).toBe(value);
+      }
+      expect(loader.credentialGeneration()).toBe(3);
+      process.env.PARALLEL_API_KEY = 'fake-shell';
+      writeEnv('PARALLEL_API_KEY=fake-new\n');
+      expect(loader.refreshCredentials()).toBe(false);
+      expect(process.env.PARALLEL_API_KEY).toBe('fake-shell');
     });
 
     it('does nothing when no source changed', () => {
@@ -286,6 +312,21 @@ describe('env-loader', () => {
       expect(readFile.mock.calls.filter(([p]) => String(p).startsWith(tmpDir))).toEqual([]);
       expect(readAuthJsonKeys).not.toHaveBeenCalled();
       expect(process.env.OPENROUTER_API_KEY).toBeUndefined();
+    });
+
+    it('a key it replaced or removed stays masked: an engine started with it may still run (issue 377)', () => {
+      const { redactProviderError } = require('../src/utils/redact-provider-error');
+      const text = 'refused old-key-of-letters, then new-key-of-letters, kept-key-of-letters';
+      writeEnv('OPENROUTER_API_KEY=old-key-of-letters\nOPENAI_API_KEY=kept-key-of-letters\n');
+      loader.loadCredentials();
+      writeEnv('OPENROUTER_API_KEY=new-key-of-letters\nOPENAI_API_KEY=kept-key-of-letters\n');
+      loader.refreshCredentials();
+      expect(redactProviderError(text)).toBe('refused <redacted>, then <redacted>, <redacted>');
+      writeEnv('OPENAI_API_KEY=kept-key-of-letters\n');
+      loader.refreshCredentials();
+      expect(redactProviderError(text)).toBe('refused <redacted>, then <redacted>, <redacted>');
+      delete process.env.OPENAI_API_KEY; // not by a refresh: amicus released nothing, and an unchanged key was not kept
+      expect(redactProviderError(text)).toBe('refused <redacted>, then <redacted>, kept-key-of-letters');
     });
 
     it('logs what changed by name, never by value, and stays quiet when nothing did', () => {

@@ -13,12 +13,20 @@ All notable changes to Amicus are documented here. Format follows
   The judges and the chair get each seat's counts and addresses, at most 40 per list, so those addresses now reach
   their providers too. They get the list of pages that opened normally only when the seat also cites an address marked
   not seen. (On a run with `--claude-review`, only the chair gets any of this.) In this summary a value in an address
-  is masked when its parameter's name says it is a secret or a session id; a secret in the path or under another name
-  is not caught. The seat's own saved log keeps the address as written. `run.json` and `verdict.json` carry it as
+  is masked when its parameter's name says it is a secret or a session id, and so is a key that amicus holds or knows by
+  its form; any other secret in the path or under another name is not caught. The seat's own saved log keeps the address
+  as written, keys included. `run.json` and `verdict.json` carry it as
   `sources`, and so does each `amicus fanout` leg that used the web or read a file showing an address it cites. Every
   session's saved log, and so `amicus read --conversation`, gains one line per web call saying how it went. A redirect,
   or a page with more than one address, can make an opened page look unseen. A run without web tools looks as it did
   before. See [docs/council.md](./docs/council.md#amicus-council-report) and [PRIVACY.md](./PRIVACY.md). (#379)
+- **You can use your own Parallel key for web search.** Searches work without one. A key raises the limit, and your
+  searches are then billed to your Parallel account; amicus does not count that money, and `--max-cost` does not limit it.
+  `amicus key parallel <key>` tests the key for free and saves it, `amicus key parallel --remove` removes it, and the
+  setup window takes it under "Web search (optional)". Saving a key does not turn search on or change the service, and a
+  `PARALLEL_API_KEY` in your own environment is used first. amicus does not save an Exa key: a dropped connection shows
+  that key to the model. See [docs/configuration.md](./docs/configuration.md#a-parallel-key). (#377)
+- **`amicus doctor` has a "Web search" row:** the service searches use, whether it has a key, or why search is off. (#377)
 
 ### Changed
 
@@ -31,7 +39,7 @@ All notable changes to Amicus are documented here. Format follows
   judge could not verify and any caveat nobody resolved, even one everyone agreed with. "None" is still a valid answer;
   when a chair writes it although a claim could not be verified, the run adds a note naming the claim. The exit code
   does not change. (#378)
-- **Council task runs can now search the web by default, through Parallel, with no key.** Their search queries, which can
+- **Council task runs can now search the web by default, through Parallel. You need no key.** Their search queries, which can
   quote your briefing, or files a seat read (on a run given local `--tools`, or a review run with `--tools websearch` and
   a copy of the repository), go to Parallel with a session id and the model's name. **To turn it off,** set
   `"webSearch": "off"` in `~/.config/amicus/config.json`. It covers council seats, from the CLI and the MCP server, but not
@@ -46,12 +54,28 @@ All notable changes to Amicus are documented here. Format follows
   every leg uses the engine's own agent), and `--tools websearch` while search is off is refused. `run.json` records the
   service used as `webSearch`. See [docs/configuration.md § Web search](./docs/configuration.md#web-search-websearch) and
   [PRIVACY.md](./PRIVACY.md#web-search). (#375, #376)
+- **A council run says when searches were refused because there were too many.** One `Note:` gives the count and, for
+  Parallel without a key, the command that saves your own. The report counts them with the failed searches, and
+  `sources` has the number as `searches.limited`. A search that Exa refused counts as failed. The exit code does not
+  change. (#377)
 
 ### Fixed
 
 - **A review whose findings list had to be sent again now shows the list that is counted.** The judges and the chair used
   to read the original text while the new list was counted, so a finding could be judged without its reasons. The new
   list is added after the reviewer's own text, in `review-<seat>.md` too. (#242)
+- **Keys are now masked in more of the errors and log lines that amicus prints and saves.** It masks every key it holds
+  (your model providers', local providers' and web search keys), Tavily and Firecrawl keys, and a key after `Bearer` or
+  `x-api-key:`. When the engine will not start because of a configuration file, the error no longer shows what the file
+  says; it still names the file, and the line and column of a mistake. If a local provider's key is an ordinary word, such
+  as `litellm-proxy`, that word is masked in errors too. **Still not masked:** a key shorter than 12 characters, unless
+  its place or form gives it away; a key amicus does not hold and whose form it does not know; and, in a session's saved
+  log (`conversation.jsonl`), the addresses and tool inputs a model wrote and its own words. (#377)
+- **A local provider named `parallel` or `exa` no longer has its key sent to that search service.** (#377)
+- **`amicus key <id> --remove` no longer deletes a key that another local provider uses too.** When two providers read their
+  key from the same variable, it stays for the other one, and amicus says so. (#377)
+- **The test of an API key always ends within 10 seconds,** also when the answer comes in slowly. A key that could not be
+  tested in that time is reported as not tested. (#377)
 
 ## [4.23.3] - 2026-12-26
 

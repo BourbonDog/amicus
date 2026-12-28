@@ -47,6 +47,13 @@ function isPlaintextRemoteBearer(baseURL) {
  *   ipc-setup.js's handlers are registered on.
  */
 function registerLocalProviderHandlers(ipcMain) {
+  // This process inherits the keys the CLI loaded and never runs the loader, which is what names them to the redactor.
+  // Named mutant "WINDOWKEYUNNAMED": drop either holdKeyName here; reddens tests/electron/ipc-setup-local.test.js "... masked in this window's log ...".
+  const { holdKeyName } = require('../src/utils/redact-provider-error');
+  for (const { apiKeyEnv } of Object.values(require('../src/utils/local-providers').getLocalProviders())) {
+    if (apiKeyEnv) { holdKeyName(apiKeyEnv); }
+  }
+
   // Probe handler (Test connection button): gated through validateProviderEntry
   // first so an invalid-input vs. unreachable-server distinction never depends on
   // the network layer.
@@ -66,7 +73,7 @@ function registerLocalProviderHandlers(ipcMain) {
   // validateProviderEntry is id-agnostic (the map key carries the id).
   ipcMain.handle('setup:save-local-provider', async (_event, entry) => {
     try {
-      const { validateProviderEntry, deriveKeyEnv, RESERVED_IDS, ID_RE } = require('../src/utils/local-providers');
+      const { validateProviderEntry, deriveKeyEnv, abandonedKeyLines, RESERVED_IDS, ID_RE } = require('../src/utils/local-providers');
       const id = entry && typeof entry.id === 'string' ? entry.id.trim() : '';
       if (!ID_RE.test(id) || RESERVED_IDS.includes(id)) {
         return { ok: false, error: `Invalid or reserved provider id: '${id}'` };
@@ -82,11 +89,16 @@ function registerLocalProviderHandlers(ipcMain) {
       // Bearer: value -> .env under the derived env var; config carries the NAME only.
       if (entry.bearer) {
         const envVar = deriveKeyEnv(id);
+        holdKeyName(envVar);
         const { saveRawEnv } = require('../src/utils/api-key-store');
         const saved = saveRawEnv(envVar, entry.bearer);
         if (!saved.success) { return { ok: false, error: saved.error }; }
         normalized.apiKeyEnv = envVar;
       }
+      const abandoned = abandonedKeyLines(config.providers, id, normalized.apiKeyEnv);
+      // Read before the removal. Named mutant "SETUPSILENT": notes = []; reddens tests/local-key-search-variable.test.js "the setup window says it too ...".
+      const notes = require('../src/utils/service-key-status').releasedKeyNotes(abandoned[0]);
+      for (const name of abandoned) { require('../src/utils/api-key-store').removeRawEnv(name); }
       config.providers = config.providers || {};
       config.providers[id] = normalized; // undefined name/apiKeyEnv keys are dropped by JSON.stringify
       // B7/D4: applyProviderDefault is the SOLE writer of config.default. A bare id with no
@@ -97,8 +109,9 @@ function registerLocalProviderHandlers(ipcMain) {
       // Security posture parity with the CLI (cli-handlers-provider.js's doAdd):
       // warn, never block, a bearer headed over plain http to a non-loopback host.
       if (entry.bearer && isPlaintextRemoteBearer(entry.baseURL)) {
-        result.warning = 'Sending a bearer token over plain http:// to a non-loopback host transmits it in cleartext.';
+        notes.unshift('Sending a bearer token over plain http:// to a non-loopback host transmits it in cleartext.');
       }
+      if (notes.length) { result.warning = notes.join(' '); }
       return result;
     } catch (err) {
       logger.error('save-local-provider handler error', { error: err.message });

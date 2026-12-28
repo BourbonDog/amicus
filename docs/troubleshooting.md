@@ -5,7 +5,7 @@
 
 ## First: run `amicus doctor`
 
-Before working through any symptom below, run `amicus doctor` (plugin-only installs: `npx -y amicus@latest doctor`). It checks, in order: Node version, config directory, the empty folder amicus starts programs in (it reports, and never empties, a folder that holds something), API keys, default model, catalog freshness, alias staleness and drift, the ANTHROPIC_BASE_URL form, the OpenCode binary, the OpenCode engine's MCP launch path, Electron, installed skills, MCP registration, the legacy sidecar MCP entry, session index and session metadata tmp files, OpenRouter credit, local providers, and the project root — and prints a targeted fix hint for every failing check. `amicus doctor --fix` self-heals what it can (e.g. re-installs a broken Electron in place); `--json` gives machine-readable output.
+Before working through any symptom below, run `amicus doctor` (plugin-only installs: `npx -y amicus@latest doctor`). It checks, in order: Node version, config directory, the empty folder amicus starts programs in (it reports, and never empties, a folder that holds something), API keys, default model, catalog freshness, alias staleness and drift, the ANTHROPIC_BASE_URL form, the web search service and whether it has a key, the OpenCode binary, the OpenCode engine's MCP launch path, Electron, installed skills, MCP registration, the legacy sidecar MCP entry, session index and session metadata tmp files, OpenRouter credit, local providers, and the project root — and prints a targeted fix hint for every failing check. `amicus doctor --fix` self-heals what it can (e.g. re-installs a broken Electron in place); `--json` gives machine-readable output.
 
 Amicus starts the programs it depends on from their installed locations. If it prints `Notice: a file in this folder is named like a program amicus uses`, it started the installed program, not that file; check that the file is one you expect. On Windows amicus does not start the engine when the folder it is run from holds a file named like the engine program (`opencode`, alone or followed by a dot and an extension such as `opencode.cmd`; the configuration files `opencode.json` and `opencode.jsonc` are fine): it says so and stops. That folder is the process's own working folder, not `--cwd` or an MCP `project` (under the MCP server, the folder the server runs in or `AMICUS_PROJECT_DIR`). Run amicus from another folder or rename the file. A PATH entry inside the folder amicus is run from is not used to find the programs amicus uses (unless the folder is a filesystem root or your home folder or above it), and amicus says so once. Programs that do not need the project (npm, `claude`, `netstat`, `lsof`, the background catalog refresh) start in `empty-workdir` inside the amicus config folder; if that folder holds anything, amicus does not start them there, says once on stderr what it does instead (for example `amicus update` does not run), and never empties it: delete its contents. `amicus update` also stops with a message when npm cannot be found on PATH; run `npm install -g amicus@latest` yourself. These protections apply once amicus itself is running; how another application starts amicus is outside them.
 
@@ -451,25 +451,50 @@ unverified, with `variantUnverified: true` on the leg document.
 ## Web Search Is Off, or a Search Is Refused
 
 **Symptom:** `Notice: web search is off for this run: …`, a `--tools websearch: web search is off (…)`
-refusal, a seat that reports a search refused with HTTP 429, or a council task run that does not search
-and prints nothing about it.
+refusal, `Note: 3 web searches were refused for too many requests — …`, or a council task run that does
+not search and prints nothing about it.
 
 **Cause:** The notice or refusal names what turned search off: `"webSearch"` in
 `~/.config/amicus/config.json` (set to `"off"`, set to a value amicus does not know, or a file that is
 empty or that it cannot read), or your engine's search variables. amicus itself writes `"off"` when it
-has to replace an empty or broken config file. A 429 is the search service declining the request;
-amicus does not switch to the other service.
+has to replace an empty or broken config file. The `Note:` means that the search service declined
+searches (HTTP 429). The seats worked without those results, and the exit code does not change. amicus
+does not switch to the other service.
 
 If nothing is printed, `"webSearch"` or an engine variable may simply be set to off, or no model in the
 run (bench, critic or chair) counts as hosted: an all-local run does not search by default. A provider
 you added yourself counts as local wherever its server is, and a model whose provider amicus does not
 recognize does not count as hosted.
 
-**Fix:** Correct the config file, or set `"webSearch"` to `"parallel"` or `"exa"`. For repeated 429s,
-picking the other service is your choice. To search on an all-local run anyway, set `"webSearch"` to a
+**Fix:** Correct the config file, or set `"webSearch"` to `"parallel"` or `"exa"`. For refused searches:
+
+- **Parallel, without a key:** save [your own key](./configuration.md#a-parallel-key), which raises the
+  limit: `amicus key parallel <key>`, or the setup window. Your searches are then billed to your Parallel account.
+- **Parallel, with your key:** your Parallel account reached its limit. Check it at
+  [platform.parallel.ai](https://platform.parallel.ai).
+- **Exa:** wait, or switch to Parallel with `"webSearch": "parallel"`.
+
+To search on an all-local run anyway, set `"webSearch"` to a
 service, turn on one of the engine's search variables (for example `OPENCODE_ENABLE_PARALLEL=1`), or pass
 `--tools websearch`. See
 [Web search](./configuration.md#web-search-websearch).
+
+---
+
+## An Error Says `<redacted>`, or Leaves Out What a File Says
+
+**Symptom:** A word in an error is replaced by `<redacted>`, or an engine that would not start says
+`(what the file says is left out here, because it can hold keys)`.
+
+**Cause:** amicus takes keys out of the errors and log lines it prints and saves. It masks every key it
+holds that has 12 or more characters, wherever it appears. If the key of a local provider is an ordinary
+word, such as `litellm-proxy`, that word is masked too. And when the engine cannot read its
+configuration file it prints the whole file, keys included, so amicus leaves that part out.
+
+**Fix:** Usually none is needed. For a configuration file, the error still names the file and gives the
+line and column of each mistake, or the setting with the wrong value: open the file there. To stop an
+ordinary word from being masked, give the local provider a key that is not a word, on its server and with
+`amicus key <id> <token>`.
 
 ---
 

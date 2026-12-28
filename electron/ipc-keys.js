@@ -19,6 +19,7 @@
 'use strict';
 
 const { logger: defaultLogger } = require('../src/utils/logger');
+const { isServiceKey, validateServiceKey } = require('../src/utils/service-keys');
 
 /**
  * The statuses that BLOCK a save, mirroring the CLI (src/cli-handlers.js ::
@@ -72,9 +73,10 @@ function verdictOnly(validation, key) {
  * @param {object} deps
  * @param {object} deps.ipcMain Electron ipcMain, or a test double exposing .handle
  * @param {object} deps.offerCatalogs offer-session store (electron/offer-session.js)
+ * @param {object} deps.serviceKeys the web search key's side (electron/ipc-service-keys.js)
  * @param {object} [deps.logger] structured logger (injectable for tests)
  */
-function registerKeyHandlers({ ipcMain, offerCatalogs, logger = defaultLogger }) {
+function registerKeyHandlers({ ipcMain, offerCatalogs, serviceKeys, logger = defaultLogger }) {
   ipcMain.handle('sidecar:validate-key', async (_event, provider, key) => {
     try {
       const { validateApiKey } = require('../src/utils/api-key-store');
@@ -95,12 +97,12 @@ function registerKeyHandlers({ ipcMain, offerCatalogs, logger = defaultLogger })
     let key = '';
     try {
       const { readApiKeyValues, validateApiKey } = require('../src/utils/api-key-store');
-      const values = readApiKeyValues() || {};
+      const values = isServiceKey(provider) ? { [provider]: serviceKeys.stored(provider) } : readApiKeyValues() || {};
       // hasOwnProperty: a provider named 'constructor' must not read
       // Object.prototype.constructor as a stored key.
       key = Object.prototype.hasOwnProperty.call(values, provider) ? values[provider] : '';
       if (!key) { return { valid: false, status: null, error: 'No key is stored for this provider' }; }
-      return verdictOnly(await validateApiKey(provider, key), key);
+      return verdictOnly(await (isServiceKey(provider) ? validateServiceKey : validateApiKey)(provider, key), key);
     } catch (err) {
       const { redactSecret } = require('../src/utils/api-key-validation');
       const error = redactSecret(err && err.message ? err.message : err, key);
@@ -127,6 +129,7 @@ function registerKeyHandlers({ ipcMain, offerCatalogs, logger = defaultLogger })
       // "blank". It exists only to answer a null/empty call without a network
       // probe. Council review of PR 262, round 1.
       if (!key) { return { success: false, error: 'API key is required' }; }
+      if (isServiceKey(provider)) { return await serviceKeys.save(provider, key); }
       const { saveApiKey, validateApiKey } = require('../src/utils/api-key-store');
       // Issue 212: validate HERE, in the main process, before anything is written.
       // sidecar:validate-key is a sibling handler the RENDERER calls first

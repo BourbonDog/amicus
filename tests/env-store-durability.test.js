@@ -178,6 +178,19 @@ describe('writeFileAtomicFollowingLinks with a link whose target does not exist 
 });
 
 describe('callers of a failed save or delete', () => {
+  // Named mutant "IMPORTMASK": take maskKey from api-key-store.js, which does not export it: the handler then says that no key could be read.
+  test('setup window: a key imported from auth.json is saved, reported and shown masked', () => {
+    fs.writeFileSync(authPath, JSON.stringify({ deepseek: { key: 'made-up-deepseek-key-1' } }));
+    fs.writeFileSync(envPath, SEED);
+    require('../electron/ipc-setup').registerSetupHandlers(() => null);
+    const before = process.env.DEEPSEEK_API_KEY;
+    const result = handlers['sidecar:get-api-keys']({});
+    if (before === undefined) { delete process.env.DEEPSEEK_API_KEY; } else { process.env.DEEPSEEK_API_KEY = before; } // a save sets it
+    expect(result).toMatchObject({ imported: ['deepseek'], status: { openai: true, deepseek: true }, hints: { deepseek: `made-up-${'•'.repeat(12)}` } });
+    expect(result.unreadable).toBeFalsy();
+    expect(fs.readFileSync(envPath, 'utf-8')).toContain('DEEPSEEK_API_KEY=made-up-deepseek-key-1\n');
+  });
+
   test('setup window: a failed auth.json import is not reported as imported, and the other state still shows', () => {
     fs.writeFileSync(authPath, JSON.stringify({ deepseek: { key: 'sk-ds-abcdefgh' } }));
     fs.writeFileSync(envPath, SEED);

@@ -50,7 +50,7 @@ function pageWords(page) {
 }
 
 /**
- * @param {{searches: {ok: number, failed: number}, pages: object[], cited: Array<{url: string, seen: string}>}} sources
+ * @param {{searches: {ok: number, failed: number, limited?: number}, pages: object[], cited: Array<{url: string, seen: string}>}} sources
  *   from leg-sources.js :: summarizeSources, or sanitizeSources when it was read from disk
  * @returns {{headline: string, lists: Array<{key: string, label: string, items: string[]}>}} empty lists left out
  */
@@ -60,8 +60,9 @@ function describeSources({ searches, pages, cited }) {
   const citedAs = seen => cited.filter(c => c.seen === seen);
   const count = (n, one, many) => (n === 0 ? `no ${many}` : plural(n, one, many));
 
+  const limited = searches.limited ? `, ${grouped(searches.limited)} of them refused for too many requests` : '';
   const calls = [
-    count(searches.ok + searches.failed, 'search', 'searches') + (searches.failed ? ` (${grouped(searches.failed)} failed)` : ''),
+    count(searches.ok + searches.failed, 'search', 'searches') + (searches.failed ? ` (${grouped(searches.failed)} failed${limited})` : ''),
     count(opened.length, 'page opened', 'pages opened'),
     ...(failed.length ? [`${grouped(failed.length)} could not be opened`] : []),
   ].join(', ');
@@ -86,4 +87,4 @@ function describeSources({ searches, pages, cited }) {
   };
 }
 
-module.exports = { SOURCES_NOTE, describeSources };
+module.exports = { SOURCES_NOTE, describeSources, plural };

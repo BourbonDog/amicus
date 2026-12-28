@@ -15,6 +15,7 @@ Amicus reads API keys from `~/.config/amicus/.env` and from `process.env`. Envir
 | `OPENAI_API_KEY` | Direct OpenAI access. |
 | `ANTHROPIC_API_KEY` | Direct Anthropic access. |
 | `DEEPSEEK_API_KEY` | Direct DeepSeek access. |
+| `PARALLEL_API_KEY` | Optional, and not for a model: your own Parallel key for web search (see [A Parallel key](#a-parallel-key)). |
 
 **Running models locally?** None of the above are required — `amicus provider` configures Ollama, LM Studio, vLLM, or any other OpenAI-compatible endpoint as an additional provider at $0 marginal cost, no entry in this table needed. See [docs/usage.md § `amicus provider`](./usage.md#amicus-provider) and the `providers` key under [Config file format](#config-file-format) below. Local models also need to be loaded with enough context to fit Amicus's ~26k-token agent prompt (~32k is a safe target) — see **Running local models** in the same `amicus provider` section for the exact commands.
 
@@ -497,7 +498,8 @@ and so does a file you name with `--mcp-config <path>`.
 ## Web search (`webSearch`)
 
 Stage-1 seats of a council **task** run (`--intent task`) can search the web by default, through
-[Parallel](https://parallel.ai). No search key is needed. Review runs do not get search unless you
+[Parallel](https://parallel.ai). No search key is needed; [your own](#a-parallel-key) raises the
+limit. Review runs do not get search unless you
 pass `--tools websearch`. Judges and the chair never get it, except on a task run with `--agent`,
 where every leg uses the engine's own agent (below). A run whose seats can search says so in one
 `Notice:`.
@@ -552,7 +554,7 @@ count:
 
 The `webSearch` setting wins over these variables. They must be real environment variables (for the
 MCP server, for example, the `env` block of the MCP client's configuration):
-`~/.config/amicus/.env` holds provider keys only and does not carry them.
+`~/.config/amicus/.env` holds keys only and does not carry them.
 
 The setting governs council seats. `amicus start`, `amicus fanout` and a task run with `--agent` use
 the engine's own agents. amicus sets no search variable for them: the engine's search variables
@@ -560,7 +562,50 @@ and `OPENCODE_EXPERIMENTAL` decide, and models on the engine's own `opencode` an
 providers are offered search without any variable.
 
 `--tools websearch` while search is off is refused before anything is launched. A search the service
-refuses (HTTP 429) is reported to the seat that asked; amicus does not switch to the other service.
+refuses because there were too many (HTTP 429) is reported to the seat that asked, and the run prints
+one `Note:` with the count; amicus does not switch to the other service.
+
+### A Parallel key
+
+Without a key, Parallel takes only so many searches. A key of your own raises that limit, and your
+searches are then billed to your Parallel account: $1 to $5 per 1,000 searches when checked on
+2026-12-27. amicus does not count that money: it is not in a run's cost, and `--max-cost` does not
+limit it.
+
+Get a key at [platform.parallel.ai](https://platform.parallel.ai), then:
+
+```bash
+amicus key parallel <key>        # test it and save it
+amicus key parallel --remove     # remove it
+```
+
+The setup window (`amicus setup`) takes the key too, under "Web search (optional)". Use the window if
+you have a local provider named `parallel`, because `amicus key parallel` is then about that provider's key.
+
+- **The test is free.** amicus sends Parallel one request with the key and no search. A key Parallel
+  refuses is not saved. A key that could not be tested, because you are offline or Parallel gave no
+  answer within 10 seconds for example, is saved, and amicus says so.
+- **Where it goes.** The key is kept in `~/.config/amicus/.env` beside your provider keys, and is sent
+  to `search.parallel.ai` with each search that goes there, from any amicus command, and to nobody else.
+- **It changes no setting.** Saving a key does not turn search on and does not change the service. If
+  council searches are off or go to Exa, amicus says that they do not use the key, and what to set.
+- **Your environment wins.** If `PARALLEL_API_KEY` is set there, that key is used, not the saved one.
+  This includes a key you set there for other work: searches use it and are billed to its account.
+- **A local provider can hold the name.** One named `parallel` that you set up with an earlier version keeps
+  its own key under `PARALLEL_API_KEY`. amicus does not send that key to Parallel. If you also set
+  `PARALLEL_API_KEY` in your environment, that value goes to the provider, even if you meant it for search;
+  `amicus doctor` says so. While the provider holds the name, a
+  search key can be neither saved nor removed, and amicus says which provider holds the name. To free the name, run `amicus key <id> --remove`, then
+  `amicus key <id> <its key>`. While `config.json` cannot be read, amicus cannot tell whose key it is, so it
+  does not save, remove, show or use a Parallel key, and says that the config could not be read.
+- **A leftover line counts as a search key.** If `~/.config/amicus/.env` still has a local provider's
+  old key as `PARALLEL_API_KEY=` and no provider uses that name any more, for example because you edited
+  `config.json` by hand, amicus takes it for a search key and sends it to Parallel. `amicus key` shows it
+  under "Web search:", and `amicus key parallel --remove` removes it.
+
+amicus does not save an Exa key. The engine puts that key in the address of each request, so when a
+connection drops, the error shows the whole key to the model. An `EXA_API_KEY` that you set in your own
+environment is still used for Exa searches, with that risk.
 
 ---
 
@@ -832,7 +877,7 @@ Everything lives under `~/.config/amicus/` (`getConfigDir()` in `src/utils/confi
 | File | Written by | Contains |
 |---|---|---|
 | `config.json` | `amicus setup` / `saveConfig()` (`src/utils/config.js`) | Top-level keys: `default` (your default model alias), `aliases` (your alias → `provider/model` map), `councils` (saved council presets, e.g. `councils.free`), `providers` (user-defined local / OpenAI-compatible providers added via `amicus provider add`, or by hand — id → `{type, baseURL, flavor, name?, apiKeyEnv?, pricing}`; see [`amicus provider`](./usage.md#amicus-provider)), `webSearch` (see [Web search](#web-search-websearch)), `routing` (`prefer`: `"direct"` \| `"openrouter"`; `migration_notified`: per-vendor flags for the one-time direct-migration notice — see [Routing](#routing)). `0600` permissions. |
-| `.env` | `amicus setup` / `amicus key` | API keys (`OPENROUTER_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`). `0600` permissions. |
+| `.env` | `amicus setup` / `amicus key` | API keys (`OPENROUTER_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, and `PARALLEL_API_KEY` for web search). `0600` permissions. |
 | `model-catalog.json` | `refreshCatalog()` (`src/utils/model-catalog.js`) | The cached provider model list, schema-versioned, with a **24-hour TTL**. Also carries refresh-outcome fields — `lastRefreshAttempt` and `lastRefreshError` — stamped on a *failed* refresh without touching the last-good `models`/`fetchedAt` (a bad fetch never clobbers a good cache). Human-readable JSON; safe to delete, it rebuilds on next use. |
 | `alias-notice-state/` | the exit hook (`src/utils/alias-notice.js`, via `alias-notice-state.js`) | one file per stamp — `last-notified.json`, `last-refresh-spawned.json` (each `{ "at": <epoch ms> }`, written atomically) — and `last-refresh.log`, the last background refresh's own output. Never touches `config.json`. Safe to delete — the notice may fire once more and a refresh may start once more. |
 | `sessions-index.json` | `session-index.js` (`recordSession`, written at session start) | A **global** map of `taskId → project path`, consulted only when a per-project session lookup misses (e.g. an MCP server whose cwd differs from where the session was created). Over MCP a row is used only when the project it names passes the same project rule as a `project` argument (a folder the client opened, `AMICUS_PROJECT_DIR`, the folder the server was started in, `AMICUS_PROJECT_ROOTS`, or the temp folder; `src/mcp-index-door.js`), and nothing the MCP server starts (it inherits `AMICUS_UNDER_MCP_SERVER=1`: amicus processes, the Workspace window, the engine, a shell a model runs) consults the index; the command line in your own terminal uses every row. Navigation aid only, never authoritative — a corrupt index degrades to "no entry," never a crash. A project is stored as an absolute path (a relative one is resolved against the cwd when the session starts); a relative row written by an older version is left alone by `doctor --fix`, never pruned. |

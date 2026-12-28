@@ -1,5 +1,5 @@
 /** Setup UI - Wizard Orchestrator: API Keys → Models → Aliases → Review */
-const { buildKeysStepHTML, PROVIDERS } = require('./setup-ui-keys');
+const { buildKeysStepHTML, buildServiceSectionHTML, PROVIDERS, SERVICES } = require('./setup-ui-keys');
 const { buildModelStepHTML, PROVIDER_NAMES } = require('./setup-ui-model');
 const { buildAliasEditorHTML } = require('./setup-ui-aliases');
 const { buildWizardCSS } = require('./setup-ui-styles');
@@ -58,7 +58,7 @@ function buildSetupHTML(options = {}) {
   const modelHtml = buildModelStepHTML(picks, undefined, undefined, shortlists);
   const aliasHtml = buildAliasEditorHTML(aliases, { reviewHtml: buildAliasReviewHTML() });
   const css = buildWizardCSS();
-  const providersJson = JSON.stringify(PROVIDERS);
+  const providersJson = JSON.stringify([...PROVIDERS, ...SERVICES]);
   const modelChoicesJson = JSON.stringify(picks);
   const providerNamesJson = JSON.stringify(PROVIDER_NAMES);
   const defaultAliasesJson = JSON.stringify(getDefaultAliases());
@@ -70,7 +70,7 @@ function buildSetupHTML(options = {}) {
   <div class="progress-bar"><div class="progress-step active" id="step-1"><span class="progress-dot">1</span><span>API Keys</span></div><div class="progress-connector"></div><div class="progress-step" id="step-2"><span class="progress-dot">2</span><span>Models</span></div><div class="progress-connector"></div><div class="progress-step" id="step-3"><span class="progress-dot">3</span><span>Routing</span></div><div class="progress-connector"></div><div class="progress-step" id="step-4"><span class="progress-dot">4</span><span>Review</span></div></div>
   <div class="content">
     <div id="page-notice" role="alert"></div>
-    <div class="wizard-step visible" id="wizard-step-1"><div id="import-notice"></div>${keysHtml}${buildProviderDefaultSectionHTML()}${buildLocalSectionHTML()}</div>
+    <div class="wizard-step visible" id="wizard-step-1"><div id="import-notice"></div>${keysHtml}${buildProviderDefaultSectionHTML()}${buildServiceSectionHTML()}${buildLocalSectionHTML()}</div>
     <div class="wizard-step" id="wizard-step-2">${modelHtml}${buildCouncilSectionHTML()}</div>
     <div class="wizard-step" id="wizard-step-3">${aliasHtml}</div>
     <div class="wizard-step" id="wizard-step-4">
@@ -169,6 +169,7 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
           }
         });
         if (data.hints) { keyHints = data.hints; }
+        providers.forEach(function(p) { if (p.service && keyHints[p.id]) { $('check-' + p.id).textContent = '\\u2713'; } });
         window.configuredKeys = configuredKeys;
         window.refreshCouncilGating && window.refreshCouncilGating();
         updateNextState();

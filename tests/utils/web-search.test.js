@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const {
   resolveWebSearch, agentsMaySearch, withWebSearchVars, WEB_SEARCH_CONFIG_KEY,
-  webSearchNotice, webSearchOffNotice, webSearchRefusal,
+  webSearchNotice, webSearchOffNotice, webSearchRefusal, webSearchKeyNote, heldKeyVars, engineKeyName,
 } = require('../../src/utils/web-search');
 const { buildCouncilAgents } = require('../../src/council/seat-tools');
 
@@ -170,6 +170,42 @@ describe('resolveWebSearch: the user\'s own search variables are left as they ar
   it('nothing set: Parallel', () => { expect(resolve()).toEqual(DEFAULT); });
 });
 
+describe('a local provider keeps its key in the variable of a search service (issue 377)', () => {
+  // Search stays on: the key leaves that variable at the engine spawn, so the setting has nothing to protect.
+  it('the setting does not look at providers', () => {
+    writeConfig(JSON.stringify({ providers: { lab: { apiKeyEnv: 'PARALLEL_API_KEY' } } }));
+    expect(resolve()).toEqual(DEFAULT);
+  });
+
+  const held = (providers, env) => heldKeyVars({ config: { providers }, problem: null }, env);
+
+  it('heldKeyVars moves the key to a name no search service reads, for the engine spawn alone', () => {
+    const env = { PARALLEL_API_KEY: 'fake-lab', EXA_API_KEY: 'fake-exa' };
+    expect(held({ lab: { apiKeyEnv: 'LAB_API_KEY' } }, env)).toEqual({});
+    const vars = held({ lab: { apiKeyEnv: 'PARALLEL_API_KEY' } }, env);
+    expect(withWebSearchVars(vars, () => ({ ...env }), env)).toStrictEqual({ [engineKeyName('PARALLEL_API_KEY')]: 'fake-lab', EXA_API_KEY: 'fake-exa' });
+    expect(env).toStrictEqual({ PARALLEL_API_KEY: 'fake-lab', EXA_API_KEY: 'fake-exa' });
+    expect(engineKeyName('LAB_API_KEY')).toBe('LAB_API_KEY');
+    // Windows takes any letter case for the same variable.
+    expect(held({ lab: { apiKeyEnv: 'exa_api_key' } }, { exa_api_key: 'fake-exa' })).toEqual({ AMICUS_ENGINE_exa_api_key: 'fake-exa', EXA_API_KEY: undefined });
+  });
+
+  // Named mutant "ONEENGINENAME": the second provider would send the first one's key to its own server.
+  it('two providers, two spellings: each keeps its own key', () => {
+    const vars = held({ one: { apiKeyEnv: 'PARALLEL_API_KEY' }, two: { apiKeyEnv: 'parallel_api_key' } }, { PARALLEL_API_KEY: 'fake-one', parallel_api_key: 'fake-two' });
+    expect(vars).toEqual({ PARALLEL_API_KEY: undefined, [engineKeyName('PARALLEL_API_KEY')]: 'fake-one', [engineKeyName('parallel_api_key')]: 'fake-two' });
+  });
+
+  // Council round 2 on PR 387, A2 and C1: `amicus provider add amicus-engine-parallel` derives exactly this name.
+  it('a provider\'s own variable that starts like ours keeps its own key too', () => {
+    const own = require('../../src/utils/local-providers').deriveKeyEnv('amicus-engine-parallel');
+    expect(own).toBe(engineKeyName('PARALLEL_API_KEY'));
+    const vars = held({ lab: { apiKeyEnv: 'PARALLEL_API_KEY' }, other: { apiKeyEnv: own } }, { PARALLEL_API_KEY: 'fake-lab', [own]: 'fake-other' });
+    expect([vars[engineKeyName('PARALLEL_API_KEY')], vars[engineKeyName(own)]]).toEqual(['fake-lab', 'fake-other']);
+    expect(engineKeyName(own)).not.toBe(engineKeyName('PARALLEL_API_KEY'));
+  });
+});
+
 describe('agentsMaySearch', () => {
   it('is true only when some agent has the websearch tool', () => {
     expect(agentsMaySearch(buildCouncilAgents({ tools: ['webfetch', 'websearch'] }))).toBe(true);
@@ -213,6 +249,15 @@ describe('the sentences', () => {
     expect(webSearchNotice('parallel', 'C:/c.json')).toBe('Notice: seats can search the web through Parallel (search.parallel.ai). Their search queries, which can quote your briefing or files they read, go there with a session id and the model\'s name. To turn web search off, set "webSearch": "off" in C:/c.json.');
     expect(webSearchNotice('exa', 'C:/c.json')).toBe('Notice: seats can search the web through Exa (mcp.exa.ai). Their search queries, which can quote your briefing or files they read, go there. To turn web search off, set "webSearch": "off" in C:/c.json.');
     expect(webSearchOffNotice('why')).toBe('Notice: web search is off for this run: why.');
+  });
+
+  it.each([
+    [{ service: 'parallel', source: 'default' }, 'Council searches now use this key and are billed to that Parallel account.'],
+    [{ service: 'exa', source: 'env' }, 'The key is saved, but council searches do not use it: they go to Exa. To use it there, set "webSearch": "parallel" in C:/c.json.'],
+    [{ service: null, source: 'config', problem: VALUE_PROBLEM }, `The key is saved, but council searches do not use it: web search is off (${VALUE_PROBLEM}). To use it there, set "webSearch": "parallel" in C:/c.json.`],
+    [{ service: null, source: 'env', problem: null }, 'The key is saved, but council searches do not use it: web search is off (this environment sets the engine\'s search variables to off). To use it there, set "webSearch": "parallel" in C:/c.json.'],
+  ])('what a just-saved Parallel key does under %j', (resolved, note) => {
+    expect(webSearchKeyNote(resolved, 'C:/c.json')).toBe(note);
   });
 
   it.each([

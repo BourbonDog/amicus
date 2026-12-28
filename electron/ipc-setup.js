@@ -12,9 +12,11 @@
  */
 
 const { logger } = require('../src/utils/logger');
+const { isServiceKey, readServiceKeyHints } = require('../src/utils/service-keys');
 const { registerLocalProviderHandlers } = require('./ipc-setup-local');
 const { registerAliasHandlers, applyDismissals } = require('./ipc-aliases');
 const { registerKeyHandlers } = require('./ipc-keys');
+const serviceKeys = require('./ipc-service-keys'); // issue 377: the web search key
 
 /**
  * Register all setup-related IPC handlers
@@ -36,7 +38,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
   // issue 212 (this file was at 294 of the 300-line gate and the fix did not
   // fit); registered on the SAME (possibly injected) ipcMain, in the place
   // they used to occupy, so registration order is unchanged.
-  registerKeyHandlers({ ipcMain, offerCatalogs });
+  registerKeyHandlers({ ipcMain, offerCatalogs, serviceKeys });
 
   // Task 8: apply a per-provider default picker choice. Read-modify-write,
   // no-clobber -- applyProviderDefault only ever writes aliases[vendor] and
@@ -81,6 +83,8 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
 
   ipcMain.handle('sidecar:remove-key', async (_event, provider) => {
     try {
+      // Never in auth.json: that is OpenCode's own file, and amicus imports no web search key from it.
+      if (isServiceKey(provider)) { return serviceKeys.remove(provider); }
       const { removeApiKey } = require('../src/utils/api-key-store');
       const { removeFromAuthJson } = require('../src/utils/auth-json');
       const result = removeApiKey(provider);
@@ -179,6 +183,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
   ipcMain.handle('sidecar:get-api-keys', () => {
     try {
       const { loadEnvEntries, readApiKeys, readApiKeyHints, saveApiKey } = require('../src/utils/api-key-store');
+      const { maskKey } = require('../src/utils/env-raw-store');
       const { importFromAuthJson } = require('../src/utils/auth-json');
       // One strict read decides both the status and what is "missing": a .env that cannot be read must not
       // look empty, or the import below would replace the user's own key once the file is readable again.
@@ -189,7 +194,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         logger.error('get-api-keys: .env unreadable, auth.json import skipped', { error: err.message });
       }
       const status = readApiKeys(entries);
-      const hints = readApiKeyHints(entries);
+      const hints = { ...readApiKeyHints(entries), ...readServiceKeyHints(entries) }; // a hint only: `status` is for model keys
 
       // Auto-import keys from auth.json that sidecar doesn't have yet.
       // Issue 212 deliberately does NOT gate this second saveApiKey call: it
@@ -209,8 +214,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         }
         if (result && result.success !== false) {
           status[entry.provider] = true;
-          const visible = entry.key.slice(0, 8);
-          hints[entry.provider] = visible + '\u2022'.repeat(Math.max(0, Math.min(entry.key.length - 8, 12)));
+          hints[entry.provider] = maskKey(entry.key);
         }
       }
 

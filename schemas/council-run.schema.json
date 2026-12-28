@@ -175,7 +175,7 @@
         "required": ["seat", "searches", "pages", "cited"],
         "properties": {
           "seat": { "type": "string", "minLength": 1 },
-          "searches": { "type": "object", "required": ["ok", "failed"], "properties": { "ok": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 } } },
+          "searches": { "type": "object", "required": ["ok", "failed"], "properties": { "ok": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 }, "limited": { "type": "integer", "minimum": 1, "description": "How many of the failed searches were refused for too many requests; absent when none was." } } },
           "pages": {
             "type": "array",
             "items": {

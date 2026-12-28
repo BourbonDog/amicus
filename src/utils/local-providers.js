@@ -7,11 +7,13 @@
  * user-defined OpenAI-compatible providers from config.providers, validates
  * and normalizes them. Forgiving: an invalid entry is skipped with a one-line
  * stderr warning, never fatal (config.js posture). Leaf-ish: only lazy-requires
- * ./config; NEVER requires provider-registry (no cycle, no static-table edits).
+ * ./config, and the leaf ./web-search; NEVER requires provider-registry (no cycle, no static-table edits).
  */
 
 // Mirrors PROVIDERS ids in provider-registry.js; duplicated (not imported) per the leaf-module rule — update both together.
 const RESERVED_IDS = Object.freeze(['openrouter', 'google', 'openai', 'anthropic', 'deepseek']);
+const { serviceOfVar, keyHolder, keyLinesOf } = require('./web-search');
+
 const VALID_FLAVORS = Object.freeze(['ollama', 'lmstudio', 'vllm', 'generic']);
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 
@@ -27,9 +29,42 @@ const PRESETS = Object.freeze({
   vllm: { baseURL: 'http://127.0.0.1:8000/v1', flavor: 'vllm' },
 });
 
-/** `vllm-lab` → `VLLM_LAB_API_KEY`. @param {string} id @returns {string} */
+/**
+ * `vllm-lab` → `VLLM_LAB_API_KEY`. An id named like a search service gets a name no id can produce, so that
+ * PARALLEL_API_KEY and EXA_API_KEY stay free for that service's own key (issue 377). @param {string} id @returns {string}
+ */
 function deriveKeyEnv(id) {
-  return `${String(id).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`;
+  const base = String(id).toUpperCase().replace(/[^A-Z0-9]/g, '_');
+  // Named mutant "SEARCHNAMEDERIVED": the plain name always; reddens tests/local-providers.test.js "... a name the engine does not read ...".
+  return serviceOfVar(`${base}_API_KEY`) ? `AMICUS_LOCAL_${base}_KEY` : `${base}_API_KEY`;
+}
+
+/**
+ * The .env lines that must go when provider `id` stops using a search service's variable, before the config is saved: left
+ * behind, one would become a search key. An entry edited by hand can spell the name in another letter case; its own
+ * spelling comes first, then the one the loader and the engine read.
+ * Named mutant "EXACTCASE": compare the names as written; reddens tests/local-key-search-variable.test.js "... spelled parallel_api_key ...".
+ * @param {object} [providers] the raw `config.providers`, still holding the old entry
+ * @param {string} id
+ * @param {string} [nextEnv] the new entry's apiKeyEnv
+ * @returns {string[]} [] too when another provider still uses the variable
+ */
+function abandonedKeyLines(providers, id, nextEnv) {
+  const entries = Object.entries(providers || {});
+  const [, old] = entries.find(([other]) => other === id) || [];
+  const service = serviceOfVar(old && old.apiKeyEnv);
+  if (!service || serviceOfVar(nextEnv) === service) { return []; }
+  return keyHolder(Object.fromEntries(entries.filter(([other]) => other !== id)), service) ? [] : keyLinesOf(old.apiKeyEnv);
+}
+
+/**
+ * Another provider that reads its key from the same variable, so that the .env line must stay when `id` lets go of it.
+ * Named mutant "SIBLINGLOST": null always; reddens tests/local-key-search-variable.test.js "key --remove: ...".
+ * @param {object} [providers] the raw `config.providers` @param {string} id @param {string} envVar @returns {string|null}
+ */
+function sharedKeyHolder(providers, id, envVar) {
+  return Object.keys(providers || {}).find((other) => other !== id && providers[other] &&
+    keyLinesOf(providers[other].apiKeyEnv).some((name) => keyLinesOf(envVar).includes(name))) || null;
 }
 
 /** Absolute http:/https: only. @param {string} u @returns {boolean} */
@@ -144,6 +179,6 @@ async function resolveLocalRouteInputs(descriptor, { validateModel, providers } 
 }
 
 module.exports = {
-  getLocalProviders, isLocalProvider, deriveKeyEnv, validateProviderEntry, resolveLocalRouteInputs,
+  getLocalProviders, isLocalProvider, deriveKeyEnv, abandonedKeyLines, sharedKeyHolder, validateProviderEntry, resolveLocalRouteInputs,
   PRESETS, RESERVED_IDS, VALID_FLAVORS, ID_RE,
 };

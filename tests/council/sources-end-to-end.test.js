@@ -78,6 +78,57 @@ test('from the engine\'s messages to the judges, the chair, run.json and both re
   for (const doc of [JSON.stringify(row), md, html, sectionOf(read('chair-packet.md'))]) { expect(doc).not.toContain('sup3rs3cret'); }
 });
 
+// Issue 377. The refusals as the engine words them: Parallel's as the call's error, Exa's as a finished call's text.
+describe('searches refused for too many requests', () => {
+  const refused = (n) => Array.from({ length: n }, (_, i) => ({ id: `prt_l${i}`, type: 'tool', callID: `l${i}`, tool: 'websearch',
+    state: { status: 'error', input: { query: 'my secret plan' }, error: 'StatusCode: non 2xx status code (429 POST https://search.parallel.ai/mcp)' } }));
+  let key; let errs;
+  beforeEach(() => { key = process.env.PARALLEL_API_KEY; delete process.env.PARALLEL_API_KEY; errs = jest.spyOn(process.stderr, 'write').mockImplementation(() => true); });
+  afterEach(() => { errs.mockRestore(); if (key === undefined) { delete process.env.PARALLEL_API_KEY; } else { process.env.PARALLEL_API_KEY = key; } });
+
+  const run = async (name, partsOf) => {
+    const script = { ...happyScript(), 'abc123-s1': (opts) => okWave(opts.models.map(m => ({ ...mkLeg(m, review(m)), ...riderOf(review(m), partsOf(m)) }))),
+      'abc123-ch1': () => okWave([mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged')]) };
+    const runDir = path.join(tmp, name);
+    const { exitCode } = await runCouncil(baseOptions(tmp, { intent: 'task', runDir }), { launchers: scriptedLaunchers(script), appendRunFn: jest.fn(),
+      statsFn: () => [], installSignalAbortFn: () => () => {}, listEngineToolIdsFn: async () => ['webfetch', 'websearch'] });
+    const json = (f) => JSON.parse(fs.readFileSync(path.join(runDir, f), 'utf-8'));
+    const notes = (json('run.json').degrades || []).filter(d => d.channel === 'web-search-limited');
+    return { exitCode, json, notes, read: (f) => fs.readFileSync(path.join(runDir, f), 'utf-8') };
+  };
+  const printed = () => errs.mock.calls.map(c => String(c[0])).filter(l => l.includes('too many requests'));
+
+  test('one note for the whole run, on stderr and in both records; the exit code stays', async () => {
+    const { exitCode, json, notes, read } = await run('limited', m => ({ gemini: refused(2), gpt: refused(1) }[m] || PARTS));
+    expect(exitCode).toBe(0);
+    expect(json('run.json').webSearch).toBe('parallel');
+    expect(json('run.json').sources.map(r => r.searches)).toEqual([{ ok: 0, failed: 2, limited: 2 }, { ok: 0, failed: 1, limited: 1 }, { ok: 1, failed: 0 }]);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ kind: 'info', data: { limited: 3, service: 'parallel' } });
+    expect(printed()).toEqual(['Note: 3 web searches were refused for too many requests — Parallel takes only so many without a key, and a Parallel key of your own '
+      + 'raises the limit. The seats worked without those results. Try: `amicus key parallel <key>`, with a key from platform.parallel.ai.\n']);
+    expect(json('verdict.json').degrades.filter(d => d.channel === 'web-search-limited')).toEqual(notes);
+    expect(JSON.stringify(notes)).not.toContain('secret plan');
+    expect(read('chair-packet.md')).toContain('gemini: 2 searches (2 failed, 2 of them refused for too many requests)');
+    expect(buildReport({ verdict: json('verdict.json') }, { format: 'md' })).toContain(printed()[0].trim());
+  });
+  // Council round 2 on PR 387, C4. Named mutant "NOTEAFTERQUORUM": in run.js, record the sources after the quorum check.
+  test('too few reviews survive: the run ends with its error, and still says so', async () => {
+    const script = { 'abc123-s1': (opts) => okWave(opts.models.map((m, i) => (i ? mkLeg(m, '', 'error') : { ...mkLeg(m, review(m)), ...riderOf(review(m), refused(2)) })), 2, 'partial'), 'abc123-s1r1': () => okWave([]) };
+    const runDir = path.join(tmp, 'quorum');
+    const { exitCode, run: doc } = await runCouncil(baseOptions(tmp, { intent: 'task', runDir }), { launchers: scriptedLaunchers(script), appendRunFn: jest.fn(),
+      statsFn: () => [], installSignalAbortFn: () => () => {}, listEngineToolIdsFn: async () => ['webfetch', 'websearch'] });
+    expect([exitCode, doc.error.code]).toEqual([1, 'COUNCIL_QUORUM']);
+    expect(printed()).toEqual([expect.stringMatching(/^Note: 2 web searches were refused for too many requests/)]);
+    expect(doc.sources).toEqual([expect.objectContaining({ searches: { ok: 0, failed: 2, limited: 2 } })]);
+  });
+  test('searches that failed for another reason: no note', async () => {
+    const other = refused(1).map(p => ({ ...p, state: { ...p.state, error: 'Transport error (POST https://search.parallel.ai/mcp)' } }));
+    const { exitCode, notes } = await run('other', () => other);
+    expect([exitCode, notes, printed()]).toEqual([0, [], []]);
+  });
+});
+
 // Named mutant "LEGFILEUNSEEN": in leg-sources.js :: legSources, return undefined without a web call; reddens the first test here.
 describe('a seat that only read a file, and cites an address the file holds', () => {
   const READ = [{ id: 'prt_r', type: 'tool', callID: 'r', tool: 'read', state: { status: 'completed', input: { filePath: 'a.md' }, output: 'see https://f.org/1', title: 'a.md', metadata: {} } }];

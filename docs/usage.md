@@ -33,6 +33,7 @@ amicus update                             # Update to latest version
 amicus doctor [--json] [--fix]            # Diagnose setup; --fix self-heals (e.g. Electron)
 amicus spend [--since 7d] [--wave <id>] [--group-by <dim>] [--rows] [--json]  # Cost rollup + attribution query
 amicus key <provider> <key>               # Validate + save one API key (also: --remove / bare list)
+amicus key parallel <key>                 # Save your own Parallel key, for web search
 amicus provider add|list|test|remove      # Local / OpenAI-compatible servers ($0): Ollama, LM Studio, vLLM
 amicus init [--claude] [--desktop]        # Register skills + MCP on demand (postinstall re-run)
 amicus council tally <input.json> --json  # Deterministic tiers + street-cred (+ ledger append)
@@ -678,21 +679,26 @@ amicus key openrouter <key>       # Validate + save a cloud vendor key
 amicus key openrouter --remove    # Remove a saved cloud vendor key
 amicus key my-ollama <token>      # Save/validate a bearer for a LOCAL provider
 amicus key my-ollama --remove     # Remove a local provider's bearer
+amicus key parallel <key>         # Test + save your own Parallel key, for web search (also: --remove)
 ```
 
-Bare `amicus key` lists both kinds of provider:
+Bare `amicus key` lists both kinds of provider, and the web search key:
 
 - **Cloud vendors** (`openrouter`, `google`, `openai`, `anthropic`, `deepseek`) — `✓` with a masked key hint, or `✗ not set`.
 - **Local providers** (anything added with `amicus provider add`, below) — `no key required` when the entry has no `apiKeyEnv`, else `✓` with a masked hint or `✗ not set`.
+- **Web search** (`parallel`) — `✓` with a masked hint, or `✗ not set`. Searches work without it.
 
 `amicus key <provider> <key>` behaves differently depending on which kind `<provider>` is:
 
-| Provider kind | What happens |
+| Kind | What happens |
 |---|---|
 | Cloud vendor (one of the 5 above) | `<key>` is validated live against the vendor's API, then saved to `~/.config/amicus/.env` (`0600`). A failed validation aborts the save. |
 | Local provider (an id in `config.providers`) | `<key>` is a **bearer token**, not a vendor API key. Amicus probes the endpoint *with* the bearer attached (2s timeout) and saves it to `.env` either way — the probe result only changes the confirmation message, it never blocks the save. If the entry had no `apiKeyEnv` yet, one is derived and stamped onto `config.providers.<id>` so the router picks it up. |
+| `parallel` (unless a local provider has that id) | `<key>` is your own Parallel key for web search. It is tested with one free request. A key Parallel refuses is not saved; one that could not be tested is saved, with a warning. Amicus then says whether council searches use it. See [A Parallel key](configuration.md#a-parallel-key). |
 
 After a successful **cloud**-vendor save (not a local-provider bearer save), Amicus offers the cost-aware default picker — a short list of that vendor's models, recommended one flagged, that becomes `aliases.<provider>` and optionally `config.default`. Non-interactively (`--json`, `--quiet`, or no TTY) it silently takes the recommended pick and prints a one-line summary instead of prompting.
+
+`amicus key exa` saves nothing and explains why: see [A Parallel key](configuration.md#a-parallel-key).
 
 `--remove` deletes a saved key/bearer; every subcommand supports `--json`.
 
@@ -719,6 +725,7 @@ Runs every check below, in order, and prints a ✓/⚠/✗ line for each plus a 
 | `curated-pins` **(#238)** | The pins the package ships — count, newest `verifiedOn`, how many sit behind the catalog cache (the same drift/newer-sibling lines `models --check` prints). In the amicus source checkout the row carries the reset command, `node bin/amicus.js aliases --review --owner`; an installed copy gets the facts only | warn (checkout only) |
 | `seat-promotion` **(#257)** | No alias (with the model it resolved to) had a council seat lost in 2 of its last 3 council runs because it answered only in its reasoning channel. Reads `council-ledger.jsonl`; cannot fire until two council runs are recorded by 4.17.0 or later, nor where the config directory starts empty on every run (amicus's council-review workflow) | warn — never error |
 | `anthropic-base-url` | `ANTHROPIC_BASE_URL` isn't host-form (host-form 404s every direct-Anthropic leg unless normalized) | warn |
+| `web-search` | Which service council searches use now (Parallel or Exa) and whether it has a key, or why search is off. Asks nothing of the network and never shows a key | warn, when a problem turned search off; `ok` when you did |
 | `opencode-bin` | The OpenCode engine binary is on `PATH` | error |
 | `engine-mcp` | The engine copy `npx -y amicus@latest mcp` would actually launch (catches a broken npx-cache copy a healthy local install would hide, and a version-skewed one — present but the wrong opencode-ai release vs. the global install, #133) | warn (error only if there's exactly one npx-cache copy and it's broken; also warns, never errors, on engine version skew between the npx copies and the global install) |
 | `electron` | Electron (the interactive GUI) is installed | warn — headless still works |
@@ -804,7 +811,7 @@ amicus provider remove lmstudio
 |---|---|
 | `provider add <id> --preset ollama\|lmstudio\|vllm` | Add from a built-in preset. |
 | `provider add <id> --url <baseURL>` | Add a custom endpoint instead of (or overriding) a preset. |
-| `--bearer-env <VAR>` | Point at an env var that already holds the bearer (never written by this command). |
+| `--bearer-env <VAR>` | Point at an env var that already holds the bearer (never written by this command). Not `PARALLEL_API_KEY` or `EXA_API_KEY`: those are web search keys. |
 | `--bearer <token>` | Save `<token>` immediately, under a derived env-var name (e.g. `vllm-lab` → `VLLM_LAB_API_KEY`). Mutually exclusive with `--bearer-env`. |
 | `--pricing-in <$/tok> --pricing-out <$/tok>` | Override the default `$0`/`$0` pricing (e.g. a metered self-host you actually pay for). |
 | `provider list` | List configured providers: id, base URL, flavor, whether a bearer is set. |

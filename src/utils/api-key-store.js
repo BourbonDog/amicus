@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { writeFileAtomicFollowingLinks } = require('./atomic-write');
 const { validateApiKey, validateOpenRouterKey, VALIDATION_ENDPOINTS } = require('./api-key-validation');
-const { PROVIDER_ENV_MAP } = require('./provider-registry');
+const { PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('./provider-registry');
 // v4.2 (B2/D3): the .env line-merge logic lives once in env-raw-store.js. saveApiKey/
 // removeApiKey below reuse it via upsertEnvLine/deleteEnvLine; saveRawEnv/removeRawEnv
 // (arbitrary-name local-provider bearer writes) are re-exported so every documented
@@ -18,13 +18,8 @@ const { PROVIDER_ENV_MAP } = require('./provider-registry');
 // below so `require('./api-key-store').isTestWriteToRealKeyStore` keeps working.
 const {
   saveRawEnv, removeRawEnv, upsertEnvLine, deleteEnvLine,
-  isBlankSecret, isTestWriteToRealKeyStore, assertNotTestWriteToRealKeyStore,
+  isBlankSecret, maskKey, isTestWriteToRealKeyStore, assertNotTestWriteToRealKeyStore,
 } = require('./env-raw-store');
-
-/** Legacy key names that have been renamed (old -> new) */
-const LEGACY_KEY_NAMES = {
-  'GEMINI_API_KEY': 'GOOGLE_GENERATIVE_AI_API_KEY'
-};
 
 /** Get the path to the .env file */
 function getEnvPath() {
@@ -143,10 +138,7 @@ function readApiKeyHints(entries = loadEnvEntries()) {
   const result = { openrouter: false, google: false, openai: false, anthropic: false, deepseek: false };
   for (const [provider, envVar] of Object.entries(PROVIDER_ENV_MAP)) {
     const key = resolveKeyValue(entries, envVar);
-    if (key) {
-      const visible = key.slice(0, 8);
-      result[provider] = visible + '\u2022'.repeat(Math.max(0, Math.min(key.length - 8, 12)));
-    }
+    if (key) { result[provider] = maskKey(key); }
   }
   return result;
 }

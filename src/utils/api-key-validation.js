@@ -158,8 +158,14 @@ function validateApiKey(provider, key) {
   if (!endpoint) {
     return Promise.resolve({ valid: false, status: null, error: `Unknown provider: ${provider}` });
   }
+  return probeEndpoint(endpoint, key.trim(), provider);
+}
 
-  const trimmedKey = key.trim();
+/**
+ * The request behind validateApiKey and service-keys.js :: validateServiceKey; both contracts above hold.
+ * @param {{url: string, authHeader: function(string): object, body?: string}} endpoint with a `body` it is a POST
+ */
+function probeEndpoint(endpoint, trimmedKey, provider) {
   if (isMalformedKey(trimmedKey)) {
     return Promise.resolve(malformedKey());
   }
@@ -172,10 +178,13 @@ function validateApiKey(provider, key) {
 
   const headers = endpoint.authHeader(trimmedKey);
 
-  return new Promise((resolve) => {
+  return new Promise((settle) => {
     let req;
+    // One limit for the whole test: req.setTimeout counts silence, so headers that drip in would never end it.
+    const timer = setTimeout(() => { resolve({ valid: false, status: null, error: 'Request timed out' }); req.destroy(); }, 10000);
+    const resolve = (result) => { clearTimeout(timer); settle(result); };
     try {
-      req = https.get(url, { headers }, (res) => {
+      req = (endpoint.body ? https.request : https.get)(url, { method: endpoint.body ? 'POST' : 'GET', headers }, (res) => {
         const code = res.statusCode;
         // ⚠️ req.on('error') below covers the CONNECTION phase only. An error
         // once `res` exists — a socket reset mid-body, a TLS failure after
@@ -202,7 +211,7 @@ function validateApiKey(provider, key) {
           chunks.push(b);
           size += b.length;
         });
-        res.on('end', () => {
+        const answered = () => {
           const body = wantBody ? Buffer.concat(chunks).toString('utf8') : '';
           // Anthropic: 200 is the ONLY pass. The probe used to be a GET against
           // /v1/messages, and 400/404/405 were on the success allowlist because
@@ -247,7 +256,9 @@ function validateApiKey(provider, key) {
           } else {
             resolve({ valid: false, status: code, error: `Unexpected response (${code})` });
           }
-        });
+        };
+        // A POST may be answered with a stream that stays open: the status is the whole verdict.
+        if (endpoint.body) { answered(); res.destroy(); } else { res.on('end', answered); }
       });
     } catch (err) {
       // Synchronous throw (ERR_INVALID_URL and friends). Its message quotes the
@@ -255,10 +266,9 @@ function validateApiKey(provider, key) {
       resolve({ valid: false, status: null, error: redactSecret(messageOf(err), trimmedKey) });
       return;
     }
-    req.setTimeout(10000, () => {
-      req.destroy();
-      resolve({ valid: false, status: null, error: 'Request timed out' });
-    });
+    if (endpoint.body) { req.end(endpoint.body); }
+    // A 101 with an upgrade never reaches the callback above.
+    req.on('upgrade', (res, socket) => { socket.destroy(); resolve({ valid: false, status: res.statusCode, error: `Unexpected response (${res.statusCode})` }); });
     req.on('error', (err) => {
       resolve({ valid: false, status: null, error: redactSecret(messageOf(err), trimmedKey) });
     });
@@ -282,5 +292,6 @@ module.exports = {
   checkOpenRouterCredit,
   OPENROUTER_NO_CREDIT_WARNING,
   OPENROUTER_FREE_TIER_WARNING,
-  VALIDATION_ENDPOINTS
+  VALIDATION_ENDPOINTS,
+  probeEndpoint,
 };
