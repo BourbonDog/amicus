@@ -33,7 +33,7 @@ test('a page that opens, an image and a page the engine cuts are what they are w
   expect(got.plain.rows.big.metadata.truncated).toBe(true);
   for (const [name, row] of Object.entries(got.plain.rows)) {
     expect(row.model).toBeTruthy();
-    expect(got.reader.rows[name]).toEqual({ ...row, metadata: { ...row.metadata, readBy: 'webfetch' } });
+    expect(got.reader.rows[name]).toEqual({ ...row, metadata: { ...row.metadata, readBy: 'webfetch' }, outcome: { ...row.outcome, by: 'webfetch' } });
   }
 });
 

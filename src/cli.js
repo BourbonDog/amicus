@@ -434,7 +434,8 @@ Commands:
     --add-alias <name=model> Add a model alias without the full wizard
   key         Manage API keys from the command line
     <provider> <apikey>      Validate and save a key
-    parallel <apikey>        Test and save your own Parallel key, for web search
+    parallel <apikey>        Test and save your own Parallel key, for web search and the page reader
+    firecrawl <apikey>       Test and save your own Firecrawl key, for the page reader
     <provider> --remove      Remove a saved key
     (no args)                List all configured providers
   provider    Add/list/test/remove local OpenAI-compatible providers (--json)
