@@ -29,9 +29,45 @@ describe('refusalFor: what stays here', () => {
 
   test.each([
     'https://user:pass@a.org/x', 'https://user@a.org/x', 'https://a.org/f?X-Amz-Signature=abc123', 'https://a.org/f?token=abc123',
-    'https://a.org/f#access_token=abc123', `https://a.org/f?q=fc-${'0'.repeat(32)}`,
+    `https://a.org/f?q=fc-${'0'.repeat(32)}`,
   ])('%s holds a secret', async (url) => {
     await expect(refusalFor(url, { lookup: PUBLIC })).resolves.toBe(SECRET);
+  });
+
+  // Stricter than what is masked in a stored address: what is sent cannot be taken back.
+  test.each([
+    'resetToken', 'downloadToken', 'usertoken', 'oauthtoken', 'token1', 'user[password]', 'token[]', 'token%5B%5D', 'key%20', 'key[0]',
+    'userKey', 'user[key]', 'x-goog-sig', 'PHPSESSID', 'pass', 'user_pin', 'otp', 'passphrase', 'passwd', 'db_pwd', 'client_secret',
+    'signature2', 'credentials', 'jwt_value', 'sessionKey1', 'apikey2', 'x-api-key', 'API_KEY', 'accessKeyId', 'privatekey',
+    'authorization', 'authorisation', 'auth_code', '%2574oken', '%FFtoken',
+  ])('a parameter named %s', async (name) => {
+    for (const url of [`https://a.org/f?${name}=S3cret`, `https://a.org/f?a=1&${name}=S3cret`]) {
+      await expect(refusalFor(url, { lookup: PUBLIC })).resolves.toBe(SECRET);
+    }
+  });
+
+  const inner = 'https://b.org/?resetToken=S3cret';
+  test.each([
+    `https://a.org/r?u=${inner}`,
+    `https://a.org/r?u=${encodeURIComponent(inner)}`,
+    `https://a.org/r?u=${encodeURIComponent(encodeURIComponent(inner))}`,
+    'https://proxy.org/https://bob:pw@b.org/x',
+    'https://proxy.org/r?u=https://bob@b.org/x',
+    `https://proxy.org/r?u=${encodeURIComponent('https://bob:p%2Fw@b.org/x')}`,
+    `https://proxy.org/${encodeURIComponent(encodeURIComponent('http://bob:pw@b.org/x'))}`,
+    'https://a.org/x;jsessionid=abc',
+  ])('a secret inside the address: %s', async (url) => {
+    await expect(refusalFor(url, { lookup: PUBLIC })).resolves.toBe(SECRET);
+  });
+
+  test('an address still changing after 5 decodings is not sent', async () => {
+    const url = depth => `https://a.org/?q=%${'25'.repeat(depth - 1)}41`;
+    await expect(refusalFor(url(5), { lookup: PUBLIC })).resolves.toBeNull();
+    await expect(refusalFor(url(6), { lookup: PUBLIC })).resolves.toBe(SECRET);
+  });
+
+  test.each(['http://localhost../', 'http://nas.local../', 'http://printer.../'])('closing dots do not hide %s', async (url) => {
+    await expect(refusalFor(url, { lookup: PUBLIC })).resolves.toBe(PRIVATE);
   });
 
   test.each([
@@ -53,7 +89,11 @@ describe('refusalFor: what stays here', () => {
 
 describe('refusalFor: what may be sent', () => {
   test.each([
-    'https://a.org/x?id=3', 'http://a.org:8080/a%20b', 'https://93.184.216.34/', 'https://[2606:4700::1111]/', 'https://[::ffff:93.184.216.34]/',
+    'https://a.org/x?id=3', 'https://a.org/?q=token+ring', 'https://a.org/?keyword=x', 'https://a.org/?author=x&authors=y',
+    'https://a.org/?page=2&monkey=1&utm_source=x&design=x', 'https://a.org/?token=&password=&sig=#top', 'https://a.org/a b.pdf',
+    'https://a.org/\u0645\u06cc\u200c\u062e', 'https://a.org/100%/%zz%FF', 'https://a.org/r?u=https%3A%2F%2Fb.org&mail=a@b.org',
+    // After the # is never sent, so a secret there is no reason to refuse.
+    'https://a.org/f#access_token=abc123', 'http://a.org:8080/a%20b', 'https://93.184.216.34/', 'https://[2606:4700::1111]/', 'https://[::ffff:93.184.216.34]/',
   ])('%s', async (url) => {
     await expect(refusalFor(url, { lookup: PUBLIC })).resolves.toBeNull();
   });
