@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/BourbonDog/amicus/main/schemas/council-stats.schema.json",
   "title": "amicus council-stats document",
-  "description": "Ledger-derived reviewer reliability (`council stats --json`, amicus_council_stats). v2 wraps the pre-4.0 bare array in {schemaVersion, type, models} — THE one breaking council shape change.",
+  "description": "Ledger-derived reviewer reliability, plus the task-run record (`council stats --json`, amicus_council_stats). v2 wraps the pre-4.0 bare array in {schemaVersion, type, models} — THE one breaking council shape change.",
   "type": "object",
   "required": ["schemaVersion", "type", "models"],
   "properties": {
@@ -29,6 +29,37 @@
             "type": "boolean",
             "description": "True when every row in the group lacks resolvedModel — alias-keyed history from before resolved-id segmentation, or leg-less rows whose resolution is unknowable (v4.7 GOA-7, spec R2)."
           }
+        }
+      }
+    },
+    "taskRunsError": {
+      "type": "string",
+      "description": "Present when the task-run record could not be read: a short reason. taskRuns is then absent."
+    },
+    "taskRuns": {
+      "type": "array",
+      "description": "Issue 380: what each seat did in task runs, per model: sums only, no peer ranking, not reliability. The key is absent when there is no record.",
+      "items": {
+        "type": "object",
+        "required": ["model", "runs", "lowN", "seats", "delivered", "retried", "conformance", "pagesOpened", "cited", "citedNotOpened"],
+        "properties": {
+          "model": { "type": "string", "description": "The model that ran the seat. A seat for which no model process started is listed under the name you gave it, so one model can have two rows." },
+          "runs": { "type": "integer", "minimum": 0, "description": "Distinct task runs." },
+          "lowN": { "type": "boolean" },
+          "seats": { "type": "integer", "minimum": 0, "description": "Seats this model filled; twins in one run count twice." },
+          "delivered": { "type": "integer", "minimum": 0 },
+          "retried": { "type": "integer", "minimum": 0, "description": "Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted. Nor is one when two seats ran on the same model and their records cannot be told apart." },
+          "conformance": {
+            "type": "object", "additionalProperties": false,
+            "description": "The worse of the seat's answer and its ranking of the others; none when nothing was checked, or when another model wrote the ranking.",
+            "properties": {
+              "clean": { "type": "integer", "minimum": 0 }, "repaired": { "type": "integer", "minimum": 0 },
+              "unstructured": { "type": "integer", "minimum": 0 }, "none": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "pagesOpened": { "type": ["integer", "null"], "minimum": 0, "description": "Summed over the seats that have web facts; null when none has." },
+          "cited": { "type": ["integer", "null"], "minimum": 0 },
+          "citedNotOpened": { "type": ["integer", "null"], "minimum": 0 }
         }
       }
     }

@@ -340,6 +340,32 @@ are included, and any other judge that wrote nothing but its ranking and votes h
 knew the reviews by letter, so the packet says which model each letter is. After a debate the packet
 ends with its outcomes: each changed claim, each re-vote and the reason the judge gave for it.
 
+**What a run says about its seats.** A run that reached its verdict may have `lessons` in `run.json`: a list of
+`{model, seat?, kind, text}`, facts about its seats worth keeping for next time. `seat` appears only when the
+bench repeats a model. A run with nothing to say has no such key, and a run that ended before its verdict has
+none either. The list is for you and your agent: no seat, judge, debate leg or chair gets it, and it changes neither
+the exit code nor the reliability numbers.
+
+| `kind` | `text` (a task run says "answer" for "review") |
+|---|---|
+| `seat-lost` | `delivered no review`, and `, even after a second attempt` when the record shows one |
+| `seat-retried` | `needed a second attempt to deliver its review` |
+| `answer-repaired` | `had to be asked again for one of its answers` |
+| `answer-unreadable` | `gave no usable answer to one of its questions` |
+| `searches-refused` | `2 of its 4 web searches were refused for too many requests` |
+| `pages-not-opened` | `cited 5 addresses, 5 of them with no record that it opened them` |
+
+"One of its answers" is the seat's list of findings or its ranking of the others: the record keeps the worse of
+the two. When another model wrote the ranking (a `--fallback` substitute), neither text appears. A second attempt is
+mentioned only after a failed first one by the same model. One that left no record of its own goes unmentioned, and so
+does one when two seats ran on the same model and their records cannot be told apart. An address has no record when
+`sources` marks it `search` or `none`. A seat that was given web search but no page tool cannot open a page, so an
+address it cites from a search always has no record.
+
+Once the run has ended, `amicus_status` and `amicus_wait` return the same `lessons`, when there are some. For every
+council run that has ended they also return `notesFile`: the path of your own model notes, `model-notes.md` in the amicus
+config folder (left out when no home folder is set). amicus does not write lessons there. Your agent can offer you a note and write it after you agree.
+
 Two more files appear when the run was started through **`amicus_council_run`** rather than the
 CLI, both written by the MCP handler before it spawns the engine:
 
@@ -432,7 +458,7 @@ a `--- THE BRIEFING (what every response was asked to do) ---` section — judge
 the work was done* without the ask — and that section is fenced as reference material, because it is
 the first time briefing text reaches a judge in band.
 
-**Task runs write no reliability rows, and say so.** Two gates enforce it (the engine's own append
+**Task runs write no reliability rows, and say so.** (They have a separate record of facts, shown by [`amicus council stats`](#amicus-council-stats).) Two gates enforce it (the engine's own append
 and `amicus council tally`'s), and `council tally` refuses a `meta.intent` that is neither spelling
 rather than letting a near-miss slide into the ledger. Where the skip is **load-bearing** it is
 **announced, and the announcement does not degrade the run** — a `Note:` record on the
@@ -2139,6 +2165,25 @@ fallback promotion launches `aliases[0]`.
 
 This is the source of the reliability numbers that the `second-opinion` skill's Stage 0 model
 recommendations use. The model notes hold no such numbers: **do not copy them there**.
+
+**Task runs have a record of their own.** A task run adds no reliability row, because peers ranking answers is not
+defect finding. When a task run reaches its verdict, each seat's facts are appended to `council-task-runs.jsonl`
+in the config folder, one line per seat, with lens runs included. `council stats` sums them per model under the
+heading `Task runs (what each seat did; no peer ranking, and not counted above)`, and `--json` and
+`amicus_council_stats` carry the same rows as `taskRuns` (no key when there is nothing to show). Chair choice and
+`amicus doctor` do not read the file.
+
+| `taskRuns` field | Meaning |
+|---|---|
+| `runs` | Distinct task runs. `lowN` is `true` under 3. |
+| `seats`, `delivered` | Seats the model filled, and how many delivered an answer (`delivered n/m` in the text table). |
+| `retried` | Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted. Nor is one when two seats ran on the same model and their records cannot be told apart. |
+| `conformance` | Tally of `{clean, repaired, unstructured, none}`: the worse of the seat's answer and its ranking of the others. `none` when nothing was checked, or when another model wrote the ranking. |
+| `pagesOpened`, `cited`, `citedNotOpened` | Pages opened, addresses cited, and cited addresses with no record that the seat opened them. Summed over the seats that have web facts; `null` when none has. |
+
+A seat for which no model process started is listed under the name you gave it, so one model can have two rows. If the
+file cannot be read, the reliability numbers still show: `council stats` prints a `Notice:` and the JSON has
+`taskRunsError` in place of `taskRuns`.
 
 ---
 

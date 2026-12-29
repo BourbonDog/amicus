@@ -51,9 +51,11 @@ Pre-4.0, `council stats --json` (and the `amicus_council_stats` MCP tool) emitte
 v4.0 wraps it: `{ "schemaVersion": 2, "type": "council-stats", "models": [ … ] }`. The row shape is unchanged.
 This is the one non-additive shape change in the envelope unification; migrate `doc[0]` → `doc.models[0]`.
 
+A `taskRuns` list is added beside `models` when task runs have been recorded (see [council.md](./council.md#amicus-council-stats)).
+
 ## Documented exclusions
 
-- **The two JSONL ledgers** (`council-ledger.jsonl`, `spend-ledger.jsonl`): internal
+- **The JSONL files** (`council-ledger.jsonl`, `council-task-runs.jsonl`, `spend-ledger.jsonl`): internal
   append-only storage, not emitted/published docs. `spend-ledger.jsonl` stays at its own v1
   row format (`SPEND_LEDGER_SCHEMA_VERSION` is 1, unrelated to the envelope versions above).
   `council-ledger.jsonl` is at `LEDGER_SCHEMA_VERSION` **2** (v4.7 GOA-7): v2 rows may carry

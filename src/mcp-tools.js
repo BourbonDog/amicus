@@ -526,8 +526,9 @@ function getTools() {
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description:
       'Per-model reviewer reliability derived from the append-only council ledger ' +
-      '(avg peers-only street-cred, lifetime confirm/fact-error rates). Read-only; ' +
-      'no inputs required.',
+      '(avg peers-only street-cred, lifetime confirm/fact-error rates). ' +
+      '`taskRuns`, when present, is what each seat did in task runs: counts only, no peer ranking, ' +
+      'not part of the reliability numbers. Read-only; no inputs required.',
     inputSchema: {
       project: z.string().optional().describe('Optional project directory path.'),
     },
@@ -591,7 +592,9 @@ function getTools() {
       'Returns {runId, runDir} immediately (async). Preferred: call amicus_wait ' +
       'with the runId; re-call while it returns timedOut: true. Artifacts land ' +
       'in runDir. Exit semantics: run.json status complete (full run), partial ' +
-      '(degraded: dead leg / thin judging / no chair verdict), error, aborted.' + NOTICES_NOTE,
+      '(degraded: dead leg / thin judging / no chair verdict), error, aborted. ' +
+      'A finished run may list lessons: facts about its seats worth keeping. Offer the user a note for notesFile, ' +
+      'their own notes, and write it only after they agree.' + NOTICES_NOTE,
     inputSchema: {
       briefingFile: z.string().describe(
         'Path to the briefing file (self-contained material + criteria). The file is ' +

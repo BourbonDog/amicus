@@ -705,8 +705,9 @@ point: Claude contributing its own deliverable would be doing the work the bench
 
 **What is not recorded.** A task run is kept out of the reliability ledger, for the reason
 expert-lens runs are: cred earned doing work is not comparable with cred earned reviewing. So
-`amicus council stats` never moves on a task run, its numbers stay a review-mode signal — still the
-right basis for bench selection — and a task run's rankings must not be read as if they fed it.
+the reliability numbers in `amicus council stats` never move on a task run, they stay a review-mode
+signal (still the right basis for bench selection), and a task run's rankings must not be read as if
+they fed them. The same command lists task runs in a table of their own: what each seat did, not how good it was.
 
 **How it surfaces.** `intent: 'task'` is emit-when-task and rides `run.json`, the tally `meta` and
 `verdict.json`; absence means review, and `'review'` is never materialized. That one key is what

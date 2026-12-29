@@ -15,6 +15,8 @@ const { isUnverifiedSeat, isRefusedSeat, seatLabel } = require('./verdict-seats-
 const { lateErrorRowsOf } = require('./report-lost-rows'); // N-01
 const { formatDegrade } = require('../utils/degrade');
 const { residualRiskNote } = require('./residual-risk');
+const { seatFactsOf, lessonsOf } = require('./run-lessons');
+const { appendTaskRows } = require('./task-record');
 
 /**
  * Build the final tally, gate the ledger append, write tally+verdict
@@ -104,6 +106,24 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   // it, quoting the error. Render-only like the census line above: not a sink record, so `degraded`
   // and the exit code never move. Silent when no row carries the rider (byte-identical stderr).
   for (const row of lateErrorRowsOf(verdict && verdict.runStats)) { process.stderr.write(formatDegrade(row)); }
+  // Issue 380: for the host, in run.json only, and after every prompt was sent.
+  // Named mutant "LESSONSEMPTY": drop the length test; reddens tests/council/run-lessons.test.js "a clean run has no lessons key, and its status names only the notes file".
+  // Named mutant "SEATSUNWIRED": drop `seats: o.seats`; reddens the same file's "twins, the first one dead after two attempts: its loss and its twin's pages each name the right seat".
+  // Named mutant "LESSONSFAILTHERUN": drop the try; reddens the same file's "lessons that cannot be written print a Notice and change nothing else".
+  let facts; // left undefined when they cannot be worked out: the task-run record below then says that it was not written
+  try {
+    facts = seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats });
+    const lessons = lessonsOf(facts, { intent: o.intent });
+    if (lessons.length) { runState.checkpoint(o.runDir, { lessons }); }
+  } catch (e) { process.stderr.write(`Notice: council lessons not written: ${e.message}\n`); }
+  // Named mutant "REVIEWTOO": `if (true)`; reddens tests/council/task-record.test.js "a review run writes nothing here".
+  // Named mutant "LENSSKIPPED": add `&& !o.lenses`; reddens tests/council/task-record.test.js "a task run with lenses is recorded too".
+  // Named mutant "FAILSTHERUN": drop the try; reddens tests/council/task-record.test.js "a record that cannot be written prints a Notice and does not fail the run".
+  if (o.intent === 'task') {
+    // Issue 380: a task run keeps facts about its seats, in a file of its own (never the reliability ledger).
+    try { appendTaskRows({ runId: record.meta.runId, date: record.meta.date, facts }); }
+    catch (e) { process.stderr.write(`Notice: council task-run record not written: ${e.message}\n`); }
+  }
   runState.updateStage(o.runDir, 'verdict', { status: 'complete', completedAt: now() });
   emitStageStarted(o.runDir, o.runId, 'verdict', null, o.follow);
   emitStageTerminal(o.runDir, o.runId, 'verdict', 'complete', null, o.follow);

@@ -534,7 +534,7 @@ The MCP server is auto-registered on install (Claude Code and Claude Desktop / C
 | `amicus_guide` | Return usage guidance (model choice, briefings, polling). |
 | `amicus_fanout` | Launch a same-prompt wave; returns `{ waveId, taskIds[] }`. |
 | `amicus_council_tally` | Aggregate a council wave's reviews into a scored tally. |
-| `amicus_council_stats` | Reviewer-reliability stats from past council runs. |
+| `amicus_council_stats` | Reviewer-reliability stats from past council runs; also lists task runs. |
 | `amicus_verdict` | Build the final council verdict from a tally + decisions; writes `<outDir>/report.html` when `render:true` and `outDir` are given. |
 | `amicus_council_run` | Run the full headless council engine (Stage-1 reviews → anonymized cross-review → tally → chair verdict); returns `{ runId, runDir }`, async. |
 | `amicus_spend` | Read-only cross-run cost rollup from the spend ledger (mirrors the CLI `amicus spend` flags). |

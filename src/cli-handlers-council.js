@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { tally } = require('./council/tally');
 const { deriveReliability, appendRun, buildStatsDoc } = require('./council/ledger');
+const { readTaskStats } = require('./council/task-record');
+const { renderStats } = require('./council/stats-render');
 const { sumWaveUsage, formatCost } = require('./utils/pricing');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
 const { buildReport } = require('./council/report');
@@ -57,9 +59,11 @@ function runTally(inputPath, useJson, opts = {}) {
 
 function runStats(useJson) {
   const agg = deriveReliability();
+  const { taskRuns, taskRunsError } = readTaskStats(); // issue 380: a second list, never mixed into the first
+  if (taskRunsError) { process.stderr.write(`Notice: the task-run record could not be read (${taskRunsError}), so task runs are not listed\n`); }
   // v4.0 §7: --json emits the enveloped doc (breaking: was a bare array);
-  // human output is unchanged (renderStats still takes the rows).
-  process.stdout.write(useJson ? JSON.stringify(buildStatsDoc(agg), null, 2) + '\n' : renderStats(agg));
+  // human output still takes the rows.
+  process.stdout.write(useJson ? JSON.stringify(buildStatsDoc(agg, taskRuns, taskRunsError), null, 2) + '\n' : renderStats(agg, taskRuns, taskRunsError));
   return 0;
 }
 
@@ -70,31 +74,6 @@ function renderRecord(r) {
     `  Confirmed ${t.Confirmed}  Contested ${t.Contested}  Singleton ${t.Singleton}  Disputed ${t.Disputed}${require('./council/unchecked').uncheckedTierSuffix(t)}\n` +
     `  Cost: ${formatCost(cost)}\n`;
 }
-function renderStats(agg) {
-  // v4.9 W8 (ruling V5 / R10): an empty table is ambiguous — a fresh install and a
-  // task-only install look the same, because task runs never append a row (the
-  // intent gate in runTally above). Say so here rather than let silence imply that
-  // no council ever ran. Human render only; --json's doc shape is untouched.
-  // ⚠️ v4.9 fix round 2 (council C5): the line must be true on ANY empty ledger,
-  // and the first wording was not. "…a task-only install has no history here"
-  // ASSERTS which of the two states the reader is in, and printed that assertion
-  // on every fresh install, where it is false. An EXPLAINER of where rows come
-  // from disambiguates the same pair without claiming anything about the reader.
-  if (!agg.length) {
-    return 'No council runs recorded yet.\n'
-      + '(reliability history comes from review runs; task runs never write rows here)\n';
-  }
-  // v4.7 GOA-7 D10: group keys may be executable ids (>16 chars) — size the
-  // model column to the longest key; legacy (alias-keyed) groups get a notes
-  // marker beside low-N.
-  const w = Math.max(16, ...agg.map(a => String(a.model).length));
-  return 'model'.padEnd(w) + ' runs  avg-cred  confirm  fact-err  notes\n' +
-    agg.map(a => `${String(a.model).padEnd(w)} ${String(a.runs).padStart(4)}  ` +
-      `${fmt(a.avgStreetCredPeersOnly)}     ${fmt(a.lifetimeConfirmRate)}    ${fmt(a.lifetimeFactErrorRate)}` +
-      `${a.lowN ? '   low-N' : ''}${a.legacy ? '   legacy' : ''}`).join('\n') + '\n';
-}
-function fmt(v) { return (v === null || v === undefined) ? '  —  ' : v.toFixed(2); }
-
 function runReport(args, useJson) {
   const verdictPath = args._[2];
   if (!verdictPath) {

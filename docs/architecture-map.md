@@ -78,6 +78,7 @@ src/
 │   ├── run-finalize.js
 │   ├── run-finish.js
 │   ├── run-launch.js
+│   ├── run-lessons.js  # What a finished run says about its seats that is worth a note for next time (issue 380).
 │   ├── run-pointer.js
 │   ├── run-retry-gate.js  # The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held out of the same-budget retry, then relaunched once at double the budget (#309).
 │   ├── run-retry-group.js
@@ -111,8 +112,10 @@ src/
 │   ├── seats.js
 │   ├── source-lines.js  # The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure.
 │   ├── stage1-bind.js
+│   ├── stats-render.js
 │   ├── street-cred.js
 │   ├── tally.js
+│   ├── task-record.js
 │   ├── tool-output-glob.js
 │   ├── tree-default-text.js  # #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for)
 │   ├── tree-exclude.js  # #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir`
@@ -803,6 +806,7 @@ evals/
 | `council/run-finalize.js` |  | `statusForExit()`, `resolveTerminalExit()`, `writeRunTerminal()`, `SIGNAL_EXIT` |
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |
+| `council/run-lessons.js` | What a finished run says about its seats that is worth a note for next time (issue 380). | `seatFactsOf()`, `lessonsOf()`, `checkedLessons()` |
 | `council/run-pointer.js` |  | `pointerPath()`, `writePointer()`, `readPointer()`, `listPointers()`, `stripPrefix()` |
 | `council/run-retry-gate.js` | The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held out of the same-budget retry, then relaunched once at double the budget (#309). | `isOutputLengthLoss()`, `outputLengthSkipClause()`, `lengthRetryClause()`, `lengthRetryRefused()`, `LENGTH_RETRY_SKIP` |
 | `council/run-retry-group.js` |  | `lensIndexOf()`, `recordFailure()`, `groupStage1Losses()`, `planStillDeadSources()`, `seatKey()` |
@@ -836,8 +840,10 @@ evals/
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
 | `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `READERS`, `describeSources()`, `plural()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
+| `council/stats-render.js` |  | `renderStats()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
+| `council/task-record.js` |  | `TASK_FILE`, `appendTaskRows()`, `taskStats()`, `readTaskStats()` |
 | `council/tool-output-glob.js` |  | `engineToolOutputGlob()`, `engineHomeDir()`, `sealedExternalDirectory()` |
 | `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `localToolsSkipped()`, `localToolsReason()`, `HOME_REASON` |
 | `council/tree-exclude.js` | #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir` | `makeExcluder()`, `physical()` |

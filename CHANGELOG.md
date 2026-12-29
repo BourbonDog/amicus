@@ -5,6 +5,19 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A finished council run lists facts about its seats worth remembering,** for example "cited 5 addresses, 5 of
+  them with no record that it opened them", or that a seat delivered no review. They are in `run.json` as `lessons`, and
+  `amicus_status` and `amicus_wait` return them. For every ended council run these also return `notesFile`, the path of
+  your own model notes, so that your agent can offer you a note. Only a run that reached its verdict has lessons, no model in the run is shown them, and reliability numbers do not change. See
+  [docs/council.md § amicus council run](./docs/council.md#amicus-council-run). (#380)
+- **`amicus council stats` shows task runs, under their own heading.** For each model: runs, seats that delivered,
+  retries, and web addresses cited with no record that the seat opened them. There is no peer ranking and nothing here counts toward
+  reliability. The MCP tool `amicus_council_stats` returns the same rows as `taskRuns`. The record is kept on your
+  machine, in `council-task-runs.jsonl` in the config folder. See
+  [docs/council.md § amicus council stats](./docs/council.md#amicus-council-stats). (#380)
+
 ### Changed
 
 - **Upgrades now deliver new model notes, and your own notes move to the config folder.** An npm install or
