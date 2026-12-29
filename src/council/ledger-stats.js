@@ -91,12 +91,13 @@ function deriveReliability(opts = {}) {
  * emit the bare array). Human rendering keeps consuming the bare rows.
  * @param {Array<object>} models deriveReliability() output
  * @param {Array<object>} [taskRuns] task-record.js :: taskStats() output; no key when empty (issue 380)
- * @returns {{schemaVersion: number, type: 'council-stats', models: Array<object>, taskRuns?: Array<object>}}
+ * @param {string} [taskRunsError] why that record could not be read
+ * @returns {{schemaVersion: number, type: 'council-stats', models: Array<object>, taskRuns?: Array<object>, taskRunsError?: string}}
  */
-function buildStatsDoc(models, taskRuns = []) {
+function buildStatsDoc(models, taskRuns = [], taskRunsError) {
   const { COUNCIL_SCHEMA_VERSION } = require('./tally');
   // Named mutant "EMPTYKEY": `taskRuns` always; reddens tests/council/task-record.test.js "with no file: no taskRuns key, and the text is what it was, byte for byte".
-  return { schemaVersion: COUNCIL_SCHEMA_VERSION, type: 'council-stats', models, ...(taskRuns.length && { taskRuns }) };
+  return { schemaVersion: COUNCIL_SCHEMA_VERSION, type: 'council-stats', models, ...(taskRuns.length && { taskRuns }), ...(taskRunsError && { taskRunsError }) };
 }
 
 module.exports = { LEDGER_FILE, readRows, avg, countRuns, deriveReliability, buildStatsDoc };

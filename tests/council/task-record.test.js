@@ -137,6 +137,68 @@ describe('council stats', () => {
   });
 });
 
+describe('a record that cannot be read', () => {
+  const row = { runId: 'r0', model: 'alpha', streetCredPeersOnly: 1, confirmRate: 1, factErrorRate: 0, conformance: 'clean' };
+  const NOTICE = 'Notice: the task-run record could not be read (EISDIR), so task runs are not listed\n';
+  async function both(json) {
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try { return { out: await stats(json), err: spy.mock.calls.map(c => c[0]).join('') }; } finally { spy.mockRestore(); }
+  }
+  const mcp = async () => {
+    const res = await require('../../src/mcp-server').handlers.amicus_council_stats({}, dir);
+    const text = res.content[0].text;
+    return { isError: res.isError, doc: JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) };
+  };
+
+  test('the review numbers still show: CLI text, CLI JSON and the MCP tool', async () => {
+    fs.writeFileSync(path.join(dir, LEDGER_FILE), JSON.stringify(row) + '\n');
+    const before = await stats(false);
+    fs.mkdirSync(file());
+    expect(await both(false)).toEqual({ out: before, err: NOTICE });
+    const { out, err } = await both(true);
+    const doc = JSON.parse(out);
+    expect(err).toBe(NOTICE);
+    expect(doc).toMatchObject({ models: [{ model: 'alpha' }], taskRunsError: 'EISDIR' });
+    expect(doc).not.toHaveProperty('taskRuns');
+    expect(validate(doc) || validate.errors).toBe(true);
+    expect(validate({ ...doc, taskRunsError: 5 })).toBe(false);
+    expect(await mcp()).toEqual({ isError: undefined, doc });
+  });
+
+  test('with an empty ledger the first line claims nothing about task runs', async () => {
+    fs.mkdirSync(file());
+    expect((await both(false)).out.split('\n')[0]).toBe('No council review runs recorded yet.');
+  });
+});
+
+describe('what is read is checked', () => {
+  test('only the known conformance values are counted, and only whole numbers of zero or more are added', () => {
+    add('r1', fact('m', { conformance: '__proto__', cited: -4, pagesOpened: 1.5, citedNotOpened: '3' }));
+    add('r2', fact('m', { conformance: 'toString', cited: 2 }));
+    add('r3', fact('m', { conformance: 'clean' }));
+    const [m] = taskStats();
+    expect(m.conformance).toEqual({ clean: 1 });
+    expect([m.cited, m.pagesOpened, m.citedNotOpened]).toEqual([2, null, null]);
+  });
+
+  test('the schema takes no negative or fractional count and no other conformance value', async () => {
+    add('r1', fact('m', web));
+    const doc = JSON.parse(await stats(true));
+    const [row] = doc.taskRuns;
+    for (const bad of [{ cited: -1 }, { pagesOpened: 0.5 }, { runs: -1 }, { conformance: { other: 1 } }]) {
+      expect(validate({ ...doc, taskRuns: [{ ...row, ...bad }] })).toBe(false);
+    }
+  });
+
+  test('a model name cannot break the table', async () => {
+    add('r1', fact('bad\u001b[31m\u202e\nname' + 'x'.repeat(300)));
+    const lines = (await stats(false)).split('\n');
+    expect(lines.at(-2)).toMatch(/^badname|^bad name/);
+    expect(lines.at(-2).length).toBeLessThan(160);
+    expect(lines.join('\n')).not.toMatch(/[\u001b\u202e]/);
+  });
+});
+
 describe('a whole run', () => {
   let tmp;
   beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'task-record-run-')); });

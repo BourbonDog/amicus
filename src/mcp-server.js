@@ -1594,8 +1594,8 @@ const handlers = {
   async amicus_council_stats() {
     try {
       const { deriveReliability, buildStatsDoc } = require('./council/ledger');
-      const { taskStats } = require('./council/task-record');
-      return textResult(fenceSidecarOutput(JSON.stringify(buildStatsDoc(deriveReliability(), taskStats()))));
+      const { taskRuns, taskRunsError } = require('./council/task-record').readTaskStats();
+      return textResult(fenceSidecarOutput(JSON.stringify(buildStatsDoc(deriveReliability(), taskRuns, taskRunsError))));
     } catch (err) { return textResult(agentLine('council stats failed:', err.message), true); }
   },
 

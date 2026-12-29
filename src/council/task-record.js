@@ -6,6 +6,9 @@ const fs = require('fs');
 const path = require('path');
 const { getConfigDir } = require('../utils/config');
 const { countRuns } = require('./ledger-stats');
+const { safeFragment } = require('../utils/text-sanitize');
+
+const CONFORMANCE = ['clean', 'repaired', 'unstructured', 'none'];
 
 // Named mutant "ROWSSEEN": name it as ledger-stats.js :: LEDGER_FILE; reddens tests/council/task-record.test.js "chair choice and seat promotion see nothing of it".
 // Named mutant "CHAIRREADS": require this module in chair-fallback.js; reddens tests/council/task-record.test.js "only the run that writes it and the two stats surfaces load the module".
@@ -36,7 +39,8 @@ function readTaskRows(dir) {
 /** The sum over the rows that have the field; null when none has. */
 // Named mutant "NOWEBZERO": `0` for `null`; reddens tests/council/task-record.test.js "the web sums cover only rows that have them, and are null when none has".
 function sumOf(rows, key) {
-  const values = rows.map(r => r[key]).filter(v => typeof v === 'number');
+  // Named mutant "ANYNUMBER": `typeof v === 'number'`; reddens tests/council/task-record.test.js "only the known conformance values are counted, and only whole numbers of zero or more are added".
+  const values = rows.map(r => r[key]).filter(v => Number.isInteger(v) && v >= 0);
   return values.length ? values.reduce((s, v) => s + v, 0) : null;
 }
 
@@ -54,10 +58,22 @@ function taskStats({ dir = getConfigDir() } = {}) {
       model, runs, lowN: runs < 3, seats: rows.length,
       delivered: rows.filter(r => r.delivered === true).length,
       retried: rows.filter(r => r.retried === true).length,
-      conformance: rows.reduce((acc, r) => { acc[r.conformance] = (acc[r.conformance] || 0) + 1; return acc; }, {}),
+      // Named mutant "ANYCONFORMANCE": drop the filter; reddens the same test.
+      conformance: rows.filter(r => CONFORMANCE.includes(r.conformance))
+        .reduce((acc, r) => { acc[r.conformance] = (acc[r.conformance] || 0) + 1; return acc; }, {}),
       pagesOpened: sumOf(rows, 'pagesOpened'), cited: sumOf(rows, 'cited'), citedNotOpened: sumOf(rows, 'citedNotOpened'),
     };
   });
 }
 
-module.exports = { TASK_FILE, appendTaskRows, taskStats };
+/**
+ * The stats surfaces' read: a record that cannot be read costs its own table only, never the review numbers.
+ * @returns {{taskRuns: object[], taskRunsError?: string}}
+ */
+function readTaskStats() {
+  // Named mutant "HIDESREVIEWS": drop the try; reddens tests/council/task-record.test.js "the review numbers still show: CLI text, CLI JSON and the MCP tool".
+  try { return { taskRuns: taskStats() }; }
+  catch (e) { return { taskRuns: [], taskRunsError: e.code || safeFragment(e.message) }; }
+}
+
+module.exports = { TASK_FILE, appendTaskRows, taskStats, readTaskStats };

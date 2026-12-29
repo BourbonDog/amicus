@@ -842,7 +842,7 @@ evals/
 | `council/stats-render.js` |  | `renderStats()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
-| `council/task-record.js` |  | `TASK_FILE`, `appendTaskRows()`, `taskStats()` |
+| `council/task-record.js` |  | `TASK_FILE`, `appendTaskRows()`, `taskStats()`, `readTaskStats()` |
 | `council/tool-output-glob.js` |  | `engineToolOutputGlob()`, `engineHomeDir()`, `sealedExternalDirectory()` |
 | `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `localToolsSkipped()`, `localToolsReason()`, `HOME_REASON` |
 | `council/tree-exclude.js` | #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir` | `makeExcluder()`, `physical()` |

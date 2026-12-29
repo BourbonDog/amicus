@@ -2,8 +2,12 @@
 'use strict';
 // The text of `amicus council stats`. Moved from cli-handlers-council.js (size gate), with the task-run table added.
 
-function renderStats(agg, taskRuns = []) {
-  return renderReliability(agg, taskRuns.length > 0) + renderTaskRuns(taskRuns);
+const { safeFragment } = require('../utils/text-sanitize');
+
+function renderStats(agg, taskRuns = [], taskRunsError) {
+  // With an unreadable record there may be task runs, so the first line must not deny them either.
+  // Named mutant "UNREADDENIES": drop `|| Boolean(taskRunsError)`; reddens tests/council/task-record.test.js "with an empty ledger the first line claims nothing about task runs".
+  return renderReliability(agg, taskRuns.length > 0 || Boolean(taskRunsError)) + renderTaskRuns(taskRuns);
 }
 
 function renderReliability(agg, hasTaskRuns) {
@@ -36,11 +40,13 @@ function fmt(v) { return (v === null || v === undefined) ? '  —  ' : v.toFixed
 function renderTaskRuns(rows) {
   // Named mutant "HEADINGALWAYS": drop this line; reddens tests/council/task-record.test.js "with no file: no taskRuns key, and the text is what it was, byte for byte".
   if (!rows.length) { return ''; }
-  const w = Math.max(16, ...rows.map(r => r.model.length));
+  // Named mutant "RAWNAME": `r.model`; reddens tests/council/task-record.test.js "a model name cannot break the table".
+  const names = rows.map(r => safeFragment(r.model));
+  const w = Math.max(16, ...names.map(n => n.length));
   const count = (v, width) => String(v === null ? '—' : v).padStart(width);
   return '\nTask runs (what each seat did; no peer ranking, and not counted above)\n'
     + 'model'.padEnd(w) + ' runs  delivered  retried  cited  not opened\n'
-    + rows.map(r => `${r.model.padEnd(w)} ${count(r.runs, 4)}  ${count(`${r.delivered}/${r.seats}`, 9)}  `
+    + rows.map((r, i) => `${names[i].padEnd(w)} ${count(r.runs, 4)}  ${count(`${r.delivered}/${r.seats}`, 9)}  `
       + `${count(r.retried, 7)}  ${count(r.cited, 5)}  ${count(r.citedNotOpened, 10)}`).join('\n') + '\n';
 }
 

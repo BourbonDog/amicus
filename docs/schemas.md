@@ -49,8 +49,9 @@ Schemas leave `additionalProperties` open for exactly this reason — a doc with
 
 Pre-4.0, `council stats --json` (and the `amicus_council_stats` MCP tool) emitted a **bare array** of per-model rows.
 v4.0 wraps it: `{ "schemaVersion": 2, "type": "council-stats", "models": [ … ] }`. The row shape is unchanged.
-A `taskRuns` list is added beside `models` when task runs have been recorded (see [council.md](./council.md#amicus-council-stats)).
 This is the one non-additive shape change in the envelope unification; migrate `doc[0]` → `doc.models[0]`.
+
+A `taskRuns` list is added beside `models` when task runs have been recorded (see [council.md](./council.md#amicus-council-stats)).
 
 ## Documented exclusions
 

@@ -2162,6 +2162,10 @@ fallback promotion launches `aliases[0]`.
 | `aliases` | Every alias (row-level `model` value) observed for this group, most recently observed first (v4.7). `aliases[0]` is the launch-preferred name. |
 | `legacy` | `true` when every row in the group lacks `resolvedModel` — alias-keyed history from before resolved-id segmentation, or leg-less rows whose resolution is unknowable (v4.7). Omitted (not `false`) when the group has any resolved rows. |
 
+This is the data source the `second-opinion` skill's Stage 0 model recommendations and the
+`MODEL-NOTES.md` quantitative table both read — **never hand-edit reliability numbers there**;
+they come from here.
+
 **Task runs have a record of their own.** A task run adds no reliability row, because peers ranking answers is not
 defect finding. When a task run reaches its verdict, each seat's facts are appended to `council-task-runs.jsonl`
 in the config folder, one line per seat, with lens runs included. `council stats` sums them per model under the
@@ -2173,13 +2177,13 @@ heading `Task runs (what each seat did; no peer ranking, and not counted above)`
 |---|---|
 | `runs` | Distinct task runs. `lowN` is `true` under 3. |
 | `seats`, `delivered` | Seats the model filled, and how many delivered an answer (`delivered n/m` in the text table). |
-| `retried` | Seats whose record is from a second attempt, after a failed first one by the same model. |
+| `retried` | Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted. |
 | `conformance` | Tally of `{clean, repaired, unstructured, none}`: the worse of the seat's answer and its ranking of the others. `none` when nothing was checked, or when another model wrote the ranking. |
 | `pagesOpened`, `cited`, `citedNotOpened` | Pages opened, addresses cited, and cited addresses with no record that the seat opened them. Summed over the seats that have web facts; `null` when none has. |
 
-This is the data source the `second-opinion` skill's Stage 0 model recommendations and the
-`MODEL-NOTES.md` quantitative table both read — **never hand-edit reliability numbers there**;
-they come from here.
+A seat for which no model process started is listed under the name you gave it, so one model can have two rows. If the
+file cannot be read, the reliability numbers still show: `council stats` prints a `Notice:` and the JSON has
+`taskRunsError` in place of `taskRuns`.
 
 ---
 

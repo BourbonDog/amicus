@@ -32,6 +32,10 @@
         }
       }
     },
+    "taskRunsError": {
+      "type": "string",
+      "description": "Present when the task-run record could not be read: a short reason. taskRuns is then absent."
+    },
     "taskRuns": {
       "type": "array",
       "description": "Issue 380: what each seat did in task runs, per model: sums only, no peer ranking, not reliability. The key is absent when there is no record.",
@@ -39,16 +43,23 @@
         "type": "object",
         "required": ["model", "runs", "lowN", "seats", "delivered", "retried", "conformance", "pagesOpened", "cited", "citedNotOpened"],
         "properties": {
-          "model": { "type": "string" },
-          "runs": { "type": "number", "description": "Distinct task runs." },
+          "model": { "type": "string", "description": "The model that ran the seat. A seat for which no model process started is listed under the name you gave it, so one model can have two rows." },
+          "runs": { "type": "integer", "minimum": 0, "description": "Distinct task runs." },
           "lowN": { "type": "boolean" },
-          "seats": { "type": "number", "description": "Seats this model filled; twins in one run count twice." },
-          "delivered": { "type": "number" },
-          "retried": { "type": "number" },
-          "conformance": { "type": "object" },
-          "pagesOpened": { "type": ["number", "null"], "description": "Summed over the seats that have web facts; null when none has." },
-          "cited": { "type": ["number", "null"] },
-          "citedNotOpened": { "type": ["number", "null"] }
+          "seats": { "type": "integer", "minimum": 0, "description": "Seats this model filled; twins in one run count twice." },
+          "delivered": { "type": "integer", "minimum": 0 },
+          "retried": { "type": "integer", "minimum": 0, "description": "Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted." },
+          "conformance": {
+            "type": "object", "additionalProperties": false,
+            "description": "The worse of the seat's answer and its ranking of the others; none when nothing was checked, or when another model wrote the ranking.",
+            "properties": {
+              "clean": { "type": "integer", "minimum": 0 }, "repaired": { "type": "integer", "minimum": 0 },
+              "unstructured": { "type": "integer", "minimum": 0 }, "none": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "pagesOpened": { "type": ["integer", "null"], "minimum": 0, "description": "Summed over the seats that have web facts; null when none has." },
+          "cited": { "type": ["integer", "null"], "minimum": 0 },
+          "citedNotOpened": { "type": ["integer", "null"], "minimum": 0 }
         }
       }
     }
