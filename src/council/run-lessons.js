@@ -63,6 +63,7 @@ function seatFactsOf(input) {
   // Named mutant "TWINSNAMED": `true` for `once`; reddens "twins keep the bench name".
   // Named mutant "ROWSONLY": count in `bench` alone; reddens "twins, only one of them with a row".
   // Named mutant "TABLEONLY": count in `table` alone; reddens "twins, with no seat table".
+  // Named mutant "PADDEDTWIN": drop both `.trim()`; reddens "twins, one written with spaces around it".
   // Named mutant "FIRSTFAILURENAMES": drop the `every` test; reddens "first attempts on two models".
   // Named mutant "DEBATENAMES": drop the FIRST_WAVE test; reddens "the failed attempt was in the debate".
   const modelOf = (r) => {

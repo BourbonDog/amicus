@@ -91,6 +91,7 @@ describe('seatFactsOf', () => {
       ['twins keep the bench name', twins, ['a', 'a'], ['a', 'a']],
       ['twins, with no seat table', twins, undefined, ['a', 'a']],
       ['twins, only one of them with a row', [lost('a'), failed('v/a')], ['a', 'a'], ['a']],
+      ['twins, one written with spaces around it', [lost('a'), failed('v/a')], ['a', ' a '], ['a']],
     ])('%s', (_name, runStats, names, expected) => {
       const facts = seatFactsOf({ runStats, seats: names && buildSeats(names) });
       expect(facts.map(f => f.model)).toEqual(expected);
