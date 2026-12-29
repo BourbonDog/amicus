@@ -102,6 +102,25 @@ describe('seatFactsOf', () => {
     test('a second attempt that left no leg is not mentioned', () => {
       expect(retried(lost('a'), superseded('a'))).toBe(false);
     });
+    test('a first attempt whose model is not on record does not count', () => {
+      expect(retried(row('a', { waveId: 'r-s1r1', resolvedModel: 'v/a' }), superseded('a'))).toBe(false);
+    });
+    test.each([undefined, null, 5, {}, ['r-s1r1'], ''])('a wave id of %j is no retry', (waveId) => {
+      expect(retried(row('a', { waveId }), superseded('a', waveId), row('a', { waveId }))).toBe(false);
+    });
+
+    const twin = (n, resolvedModel, waveId = 'r-s1r1') => row('t', { seat: `t#${n}`, resolvedModel, waveId });
+    const failed = (resolvedModel, waveId) => ({ ...superseded('t', waveId), resolvedModel });
+    test.each([
+      ['both on one model, both failed first', [twin(1, 'A'), twin(2, 'A'), failed('A'), failed('A')], [true, true]],
+      ['crossed: A then SUB, SUB then A', [twin(1, 'SUB'), twin(2, 'A'), failed('A'), failed('SUB')], [false, false]],
+      ['A then A, SUB then A: which is which is not on record', [twin(1, 'A'), twin(2, 'A'), failed('A'), failed('SUB')], [false, false]],
+      ['one first attempt left no leg', [twin(1, 'A'), twin(2, 'A'), failed('A')], [false, false]],
+      ['lenses: the second launch died before any leg', [twin(1, 'A', 'r-l1r1'), twin(2, 'A', 'r-l2r1'), failed('A', 'r-l1')], [true, false]],
+      ['one retried for its length, one for an error', [twin(1, 'A', 'r-s1o1'), twin(2, 'A'), failed('A'), failed('A')], [true, true]],
+    ])('twins, %s', (_name, runStats, expected) => {
+      expect(seatFactsOf({ runStats }).map(f => f.retried)).toEqual(expected);
+    });
   });
 
   test('conformance is none when another model wrote the seat\'s ranking, for that seat only', () => {

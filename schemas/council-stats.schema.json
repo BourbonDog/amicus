@@ -48,7 +48,7 @@
           "lowN": { "type": "boolean" },
           "seats": { "type": "integer", "minimum": 0, "description": "Seats this model filled; twins in one run count twice." },
           "delivered": { "type": "integer", "minimum": 0 },
-          "retried": { "type": "integer", "minimum": 0, "description": "Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted." },
+          "retried": { "type": "integer", "minimum": 0, "description": "Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted. Nor is one when two seats ran on the same model and their records cannot be told apart." },
           "conformance": {
             "type": "object", "additionalProperties": false,
             "description": "The worse of the seat's answer and its ranking of the others; none when nothing was checked, or when another model wrote the ranking.",

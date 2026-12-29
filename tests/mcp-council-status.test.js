@@ -144,6 +144,18 @@ describe('amicus_status on council runIds (pointer resolution)', () => {
       expect(body).not.toHaveProperty('notesFile');
     });
 
+    test('with no home folder set there is no notes file, and the rest of the status is there', async () => {
+      const names = ['AMICUS_CONFIG_DIR', 'HOME', 'USERPROFILE'];
+      const before = names.map(n => process.env[n]);
+      let body;
+      try {
+        names.forEach(n => { delete process.env[n]; });
+        body = await statusWith('complete', { lessons: [lesson] });
+      } finally { names.forEach((n, i) => { if (before[i] !== undefined) { process.env[n] = before[i]; } }); }
+      expect(body).toMatchObject({ status: 'complete', lessons: [lesson] });
+      expect(body).not.toHaveProperty('notesFile');
+    });
+
     test('control characters in a stored lesson do not reach the reader', async () => {
       const body = await statusWith('complete', { lessons: [{ ...lesson, text: 'a\u001b[31mb\nc\u202ed' }] });
       // eslint-disable-next-line no-control-regex

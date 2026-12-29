@@ -8,8 +8,7 @@
 const { isBenchRole } = require('./verdict-seats-reviewed');
 const { sanitizeSources } = require('../utils/sources-record');
 
-// Stage 1's own waves, and their retries, as run-retry-group.js :: groupStage1Losses names them.
-const FIRST_WAVE = /-(?:s1|c1|l\d+)$/;
+// A retry of one of Stage 1's own waves, as run-retry-group.js :: groupStage1Losses names it: the wave's id and two more characters.
 const RETRY_WAVE = /-(?:s1|c1|l\d+)[ro]1$/;
 const KINDS = ['seat-lost', 'seat-retried', 'answer-repaired', 'answer-unreadable', 'searches-refused', 'pages-not-opened'];
 
@@ -29,7 +28,7 @@ function webFactsOf({ searches, pages, cited }) {
 
 /**
  * One entry per bench seat, in bench order. Malformed input gives fewer entries or fields, never an exception.
- * Limit of `retried`: a second attempt that left no leg is not on the row, so it reads false.
+ * Limits of `retried`: false for a second attempt that left no leg, and when the records of two seats on one model cannot be told apart.
  * @param {{runStats?: object[], sources?: Array<?object>, seats?: object[]}} input a tally record's rows, seat-sources.js's rows, seats.js's table
  * @returns {Array<{model: string, seat?: string, delivered: boolean, retried: boolean, conformance: string,
  *   searches?: {ok: number, failed: number, limited?: number}, pagesOpened?: number, cited?: number, citedNotOpened?: number}>}
@@ -55,13 +54,21 @@ function seatFactsOf(input) {
     const alone = delivered(r) && bench.filter(b => delivered(b) && nameOf(b) === nameOf(r)).length === 1;
     return alone ? web.find(w => w.seat === nameOf(r)) : null;
   };
-  // The row is from a second attempt, and this model's own first one failed. In tests/council/run-lessons.test.js:
-  // Named mutant "RETRYREFUSED": drop the RETRY_WAVE test; reddens "a retry that was not launched: the row is still the first attempt".
-  // Named mutant "LOCALFAILURE": keep only the RETRY_WAVE test; reddens "the first wave died before any model answered".
-  // Named mutant "OTHERMODELFAILED": drop the resolvedModel test; reddens "the first attempt was another model's".
-  // Named mutant "DEBATESUPERSEDED": drop the FIRST_WAVE test; reddens "a debate answer that was asked for again (r-d1) is not a second attempt at the review".
-  const retried = r => RETRY_WAVE.test(r.waveId) && rows.some(s => s.role === 'superseded' && s.model === r.model
-    && FIRST_WAVE.test(s.waveId) && (!s.resolvedModel || s.resolvedModel === r.resolvedModel));
+  // The row is from a second attempt, and this model's own first one failed. Failed first attempts name no seat, so there must be one
+  // for every seat of that name the wave's retry served, all by this model. In tests/council/run-lessons.test.js:
+  // Named mutant "ONEFAILUREFORALL": drop the length test; reddens "twins, one first attempt left no leg".
+  // Named mutant "OTHERMODELFAILED": drop the `every` test; reddens "the first attempt was another model's".
+  // Named mutant "DEBATESUPERSEDED": drop `s.waveId === first`; reddens "a debate answer that was asked for again (r-d1) is not a second attempt at the review".
+  // Named mutant "ONEWAVEFORALL": drop the `first` test of `again`; reddens "twins, lenses: the second launch died before any leg".
+  // Named mutant "ANYWAVEID": drop `isText(r.waveId) &&`; reddens "a wave id of ["r-s1r1"] is no retry".
+  const isRetry = r => isText(r.waveId) && RETRY_WAVE.test(r.waveId);
+  const retried = (r) => {
+    if (!isRetry(r)) { return false; }
+    const first = r.waveId.slice(0, -2);
+    const failed = rows.filter(s => s.role === 'superseded' && s.model === r.model && s.waveId === first);
+    const again = bench.filter(b => b.model === r.model && isRetry(b) && b.waveId.slice(0, -2) === first);
+    return failed.length >= again.length && failed.every(s => s.resolvedModel === r.resolvedModel);
+  };
   // The row's mark is the worst of the seat's findings and its ranking (run.js :: runCouncil), so with two models it may be the other one's.
   // Named mutant "JUDGEDBYANOTHER": `false`; reddens tests/council/run-lessons.test.js "conformance is none when another model wrote the seat's ranking, for that seat only".
   const mixed = r => rows.some(j => j.role === 'judge' && nameOf(j) === nameOf(r) && j.resolvedModel && r.resolvedModel && j.resolvedModel !== r.resolvedModel);

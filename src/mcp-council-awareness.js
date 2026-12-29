@@ -194,7 +194,9 @@ function statusPayload(project, taskId) {
   // Named mutant "LESSONSUNCHECKED": `(run.lessons || [])` for the check; reddens the same file's "a list with nothing usable: the notes file only".
   if (run.status !== 'running') {
     const lessons = require('./council/run-lessons').checkedLessons(run.lessons);
-    Object.assign(payload, lessons.length && { lessons }, { notesFile: require('./utils/user-notes-path').userNotesPath() });
+    if (lessons.length) { payload.lessons = lessons; }
+    // Named mutant "NOHOMETHROWS": drop the try; reddens the same file's "with no home folder set there is no notes file, and the rest of the status is there".
+    try { payload.notesFile = require('./utils/user-notes-path').userNotesPath(); } catch { /* no home folder set: there is no such file */ }
   }
   return markLive(sanitizeRunText(payload));
 }
