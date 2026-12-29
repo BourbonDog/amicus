@@ -457,6 +457,7 @@ src/
 │   ├── update-notice.js  # The MCP server is the one entry point that skips bin/amicus.js's update
 │   ├── update-notifier-loader.js  # update-notifier Loader
 │   ├── updater.js  # Updater Module
+│   ├── user-notes-path.js
 │   ├── validators.js  # Input Validators
 │   ├── version-info.js  # After an `npm i -g amicus` upgrade, a long-lived MCP server process keeps
 │   └── web-search.js  # Which web search service a run's seats may use, and the engine variables that turn it on (#376).
@@ -1159,6 +1160,7 @@ evals/
 | `utils/update-notice.js` | The MCP server is the one entry point that skips bin/amicus.js's update | `classifySelfInstall()`, `upgradeInstruction()`, `buildUpdateNotice()`, `maybeAppendUpdateNotice()`, `guideUpdateLine()` |
 | `utils/update-notifier-loader.js` | update-notifier Loader | `loadUpdateNotifier()` |
 | `utils/updater.js` | Updater Module | `initUpdateCheck()`, `getUpdateInfo()`, `notifyUpdate()`, `performUpdate()` |
+| `utils/user-notes-path.js` |  | `userNotesPath()` |
 | `utils/validators.js` | Input Validators | `flagValueError()`, `VALID_AGENT_MODES`, `PROVIDER_KEY_MAP`, `VARIANT_LEVELS`, `TASK_ID_PATTERN` |
 | `utils/version-info.js` | After an `npm i -g amicus` upgrade, a long-lived MCP server process keeps | `RUNNING_VERSION()`, `readOnDiskVersion()`, `versionWarning()`, `PKG_PATH()` |
 | `utils/web-search.js` | Which web search service a run's seats may use, and the engine variables that turn it on (#376). | `WEB_SEARCH_CONFIG_KEY`, `SERVICE_KEY_VARS`, `resolveWebSearch()`, `agentsMaySearch()`, `withWebSearchVars()` |
