@@ -31,7 +31,7 @@ function failurePath() { return path.join(require('./config').getConfigDir(), FA
 function writeFailureRecord(record) {
   try {
     const file = failurePath();
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     require('./atomic-write').writeFileAtomic(file, JSON.stringify(record));
   } catch { /* unrecorded: the next run tries again */ }
 }

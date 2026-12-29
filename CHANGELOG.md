@@ -36,8 +36,9 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Fixed
 
-- **A config folder that a run creates is private to you.** The spend and council records could create it with the
-  system's default permissions. On Windows nothing changes. (#380)
+- **A config folder that amicus creates is private to you.** Saving a key, the spend and council records and the record
+  of a failed engine install could create it with the system's default permissions. A folder you already have keeps its
+  permissions. On Windows nothing changes. (#380)
 - **`amicus council stats --json` and `amicus_council_stats` write invisible characters in names as JSON escapes,** as
   the other JSON output does. The values are the same. (#380)
 

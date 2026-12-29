@@ -98,7 +98,7 @@ function upsertEnvLine(envPath, envVar, value, deps) {
   // or bakes a trailing CR into the persisted/served token). Bearer/API-key schemes
   // never contain newlines, so stripping cannot damage a legitimate token.
   const clean = String(value).replace(/[\r\n]/g, '');
-  fs.mkdirSync(path.dirname(envPath), { recursive: true });
+  fs.mkdirSync(path.dirname(envPath), { recursive: true, mode: 0o700 });
 
   let lines = readEnvLines(envPath) || [];
   const isThisKey = (line) => line.trim().startsWith(envVar + '=');

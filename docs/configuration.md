@@ -419,10 +419,10 @@ more.
 | Variable | Purpose | Default |
 |----------|---------|---------|
 | `LOG_LEVEL` | Log verbosity: `error` \| `warn` \| `info` \| `debug`. Keep `error` (the default) for clean LLM consumption; use `debug` to diagnose poll issues. | `error` |
-| `AMICUS_CONFIG_DIR` | Override the entire config directory — keys, model catalog, session index. Useful for isolated test environments. Use an absolute path: with a relative one an install cannot copy an edited `MODEL-NOTES.md` there, so it leaves that file as it was, without the new notes. | `~/.config/amicus` |
+| `AMICUS_CONFIG_DIR` | Override the config directory — aliases, model catalog, session index, run records. Not the saved keys: `AMICUS_ENV_DIR` moves those. Useful for isolated test environments. Use an absolute path: with a relative one an install cannot copy an edited `MODEL-NOTES.md` there, so it leaves that file as it was, without the new notes. | `~/.config/amicus` |
 | `AMICUS_MACHINE_TOKEN_DIR` | Where amicus keeps this machine's token, which tells its own process records from another machine's. A local folder on purpose: `AMICUS_CONFIG_DIR` does not move it, and copying or syncing it between machines defeats the check. | `%LOCALAPPDATA%\amicus` (Windows), `~/Library/Application Support/amicus` (macOS), `$XDG_STATE_HOME/amicus` or `~/.local/state/amicus` |
 | `AMICUS_ENGINE_PREPARE` | Set `0` to turn off amicus's own one-time preparation of the engine (it installs the engine's `@opencode-ai/plugin` package into its config folders before the first start). Nothing is written, nothing is printed, and `amicus doctor` reports the row as off; the engine then installs the package itself on its first request, except in a folder an earlier preparation left unfinished that already passes the engine's own check, which the engine skips (finish it with `amicus doctor --fix` before turning preparation off). Only the literal `0` counts. See [Preparing the engine](./troubleshooting.md#preparing-the-engine). | *(unset)* |
-| `AMICUS_ENV_DIR` | Override just the `.env` file directory (keys only). The legacy `SIDECAR_ENV_DIR` name was removed in v2.0.0 — only `AMICUS_ENV_DIR` is read now. | `~/.config/amicus` (the config dir) |
+| `AMICUS_ENV_DIR` | Override just the `.env` file directory (keys only). The legacy `SIDECAR_ENV_DIR` name was removed in v2.0.0 — only `AMICUS_ENV_DIR` is read now. | `~/.config/amicus` |
 | `AMICUS_FANOUT_MAX_LEGS` | Cap the number of concurrent legs in a single fanout wave. Protects against accidental runaway costs when `--models` is a long list. Non-positive or non-integer values fall back to the default. | `10` |
 | `AMICUS_MCP_CLIENT` | Force the MCP server's `--client` value (`code-local`, `code-web`, or `cowork`) instead of auto-detecting it from the caller's MCP `initialize` handshake (`clientInfo.name`). Invalid values are ignored (with a warning) and detection proceeds normally. Note: `code-web` requires an explicit `--session-dir` and is not usable for MCP-spawned sessions. | auto-detected |
 | `AMICUS_MAX_SESSIONS` | Maximum number of concurrent sessions the shared OpenCode server (`src/utils/shared-server.js`) will track before rejecting new ones. Renamed from `SIDECAR_MAX_SESSIONS` in v2.0.0. | `20` |
@@ -943,7 +943,7 @@ the code wins; file an issue.
 
 Everything lives under `~/.config/amicus/` (`getConfigDir()` in `src/utils/config.js`):
 
-- **Override:** set `AMICUS_CONFIG_DIR` to relocate the entire tree — keys, catalog, session index,
+- **Override:** set `AMICUS_CONFIG_DIR` to relocate the tree (not `.env`: that is `AMICUS_ENV_DIR`) — catalog, session index,
   both ledgers. Useful for isolated test environments.
 - **Legacy fallback — removed in v2.0.0:** `getConfigDir()` no longer falls back to
   `~/.config/sidecar/` at all. Through v1.x, config data was auto-migrated forward on every run

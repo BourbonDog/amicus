@@ -252,6 +252,8 @@ describe('a whole run', () => {
   // Named mutant "AGENTNOPAGES": drop its `Boolean(o.agent) ||`.
   test.each([
     ['web search alone: only the refused search is a lesson', { tools: ['websearch'] }, ['searches-refused']],
+    // Named mutant "REQUESTEDTOOLS": `o.tools` for `o.seatTools` in run-finish.js; reddens the next row.
+    ['a task run\'s default tools can open pages', { tools: undefined, intent: 'task' }, ['searches-refused', 'pages-not-opened']],
     ['the engine\'s own agent can open pages', { tools: undefined, agent: 'Build', intent: 'task' }, ['searches-refused', 'pages-not-opened']],
   ])('%s', async (_name, over, kinds) => {
     const { doc } = await run({ ...happy, 'abc123-s1': o => okWave(o.models.map(m => (m === 'gpt' ? unopened(m) : mkLeg(m, review(m))))),
