@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.25.0** (2026-12-29). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.26.0** (2026-12-29). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1, v4.16.2 and v4.23.1–v4.23.3) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window, v4.23.1's `engine-db` and `opencode-config` doctor rows, v4.23.2's `resumeFailed` and `subtreeCost` fields, v4.23.3's per-leg `reason` in a failed wave's status) it did so to
@@ -39,9 +39,10 @@ package (amicus does, out of process and with a notice, before the engine's firs
 v4.23.0 changed where amicus's engines keep their sessions (in a database file of their own, not
 the one every OpenCode on the machine shares), and v4.24.0 changed what a council's task seats may do and what its
 chair is told (they can search the web by default, and the chair reads the judges' notes), and v4.25.0 changed what
-happens to a page a seat cannot open (an outside service reads it, by default), so each gets a section. See `CHANGELOG.md` for what each one contained.
+happens to a page a seat cannot open (an outside service reads it, by default), and v4.26.0 changed where notes about models
+live (the user's own in the config folder, out of reach of upgrades), so each gets a section. See `CHANGELOG.md` for what each one contained.
 
-**Status:** v4.0 through **v4.25.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1, v4.16.2 and v4.23.1–v4.23.3 patch releases —
+**Status:** v4.0 through **v4.26.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1, v4.16.2 and v4.23.1–v4.23.3 patch releases —
 everything on this page is a record of what landed, not a plan. Composition — the scope that
 carried the number v4.6 here until the degrade-announcement-invariant milestone took the v4.6.0
 release (2026-08-02) — is now an unscheduled candidate for the next rev, tabled in its own section
@@ -983,6 +984,21 @@ really opened, and a warning the judges agree on reaches the final answer.
   in use. *(S)*
 > Why here: v4.24 let seats find pages, and many of the pages they found did not open: official sites answered with a refusal,
 > and a PDF arrived as unreadable data. The page reader sends out an address, never the page's text or your prompt.
+
+## v4.26 — "What a council taught you stays yours" *(one page of shipped model notes, the user's own kept apart, and facts from each run — issue 380)* — ✅ SHIPPED v4.26.0, 2026-12-29
+**Benefit:** what you learn about a model on your councils is kept from one upgrade to the next, and each run says what is
+worth adding.
+
+- **★ Your model notes are a file of your own** — an install used to leave any notes file it found alone, and so never delivered
+  new shipped notes; now it moves your text word for word to `model-notes.md` in the config folder and replaces the shipped
+  page, which is one page of measured facts. Plugin-only installs copy nothing. *(M)*
+- **★ A finished run lists facts about its seats** — a lost seat, a second attempt, an answer that was not in the required
+  form, refused searches, cited pages it did not open; your agent may offer a note and writes it only after you agree. *(M)*
+- **Task councils have a record of their own** — `amicus council stats` shows it under its own heading, and nothing in it
+  counts toward reliability. *(S)*
+> Why here: a test came first. Twelve separate runs planned the same three councils, half with the notes and half without,
+> and the notes prevented known mistakes in one of the three. So the notes are kept short, and the wider plan (looking notes
+> up by model, notes inside the council result) was not built.
 
 ## Backlog (tracked, not scheduled)
 

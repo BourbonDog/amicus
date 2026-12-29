@@ -67,8 +67,9 @@ transmitted to the author.
   numbers about its findings and its ranking. `council-task-runs.jsonl` has, for each seat of a council task run, the
   run's id and date, the model, its name on the bench and its seat, whether it delivered and was retried, whether its
   answer had the required form, and counts of its web searches, pages opened and addresses cited.
-  `spend-ledger.jsonl` has, for each run of a model, its id, time, model, status, tokens and cost, and the council, project folder and tag it belonged to when these are known. None of the three holds a prompt,
-  a review, an answer or a web address. `model-notes.md` (then `model-notes-2.md`, and so on) holds your own notes
+  `spend-ledger.jsonl` has, for each run of a model, its id, time, model, status, tokens and cost, and the council,
+  project folder and tag it belonged to when these are known. None of the three holds a prompt, a review, an answer or a
+  web address. `model-notes.md` (then `model-notes-2.md`, and so on) holds your own notes
   about models: written by you, by your agent after you agree, or copied by an install from a `MODEL-NOTES.md` you had
   edited.
 - **A temporary copy of your repository** — for a council review whose seats read
