@@ -100,7 +100,8 @@ async function doAdd(id, args, d) {
   // Named mutant "SEARCHNAMETAKEN": drop this refusal; reddens tests/local-key-search-variable.test.js "provider add --bearer-env ...".
   const old = Object.entries(config.providers || {}).find(([other]) => other === id);
   if (args['bearer-env'] && serviceOfVar(args['bearer-env']) && !(old && old[1] && old[1].apiKeyEnv === args['bearer-env'])) {
-    d.warn(`${args['bearer-env']} is the name of a web search key, so a local provider cannot use it. ` +
+    const kind = serviceOfVar(args['bearer-env']) === 'firecrawl' ? 'a page reader key' : 'a web search key';
+    d.warn(`${args['bearer-env']} is the name of ${kind}, so a local provider cannot use it. ` +
       `Choose another name for --bearer-env, such as ${deriveKeyEnv(id)}. Nothing was changed.`);
     return 1;
   }

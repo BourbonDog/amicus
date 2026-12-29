@@ -5,6 +5,48 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+A page that a council seat cannot read now goes to an outside page reader, so the seat gets its text instead of an error.
+**This changes what leaves your machine by default:** the addresses of such pages go to Parallel or Firecrawl. See Changed.
+
+### Added
+
+- **A page reader for council seats.** When a page a seat opens with `webfetch` fails, is a nearly empty web page
+  (HTML with under 200 characters of text) or is a PDF, amicus gets its text from an outside service: Parallel first for web pages, Firecrawl first for
+  PDFs, and the other one when the first has no usable text. You need no key. A seat can ask for 8 pages, each service has
+  20 seconds, and Firecrawl reads the first 30 pages of a PDF. The `pageReader` setting takes `"auto"`, `"parallel"`,
+  `"firecrawl"` or `"off"`. It needs OpenCode's config folder to be prepared, and stays off where it cannot be, for
+  example without access to npm. See [docs/configuration.md § Page reader](./docs/configuration.md#page-reader-pagereader). (#377)
+- **You can save your own Firecrawl key.** `amicus key firecrawl <key>` tests the key for free and saves it, and
+  `amicus key firecrawl --remove` removes it. The setup window takes it too, under "Web search and page reader (optional)".
+  Pages then use your Firecrawl credits; amicus does not count them, and `--max-cost` does not limit them. See
+  [docs/configuration.md](./docs/configuration.md#a-firecrawl-key). (#377)
+- **The report says which service read a page,** for example "read through Firecrawl". One `Note:` per run says how many
+  pages each service read for the seats that answered, and how often one refused because there were too many requests, or
+  that the page reader did not run. The exit code does not change. `run.json` records the setting as `pageReader`, and
+  `sources` gains `by`, `tried` and `readerLimited`. (#377)
+- **`amicus doctor` has a "Page reader" row:** the services in use, whether each has a key, or why it is off. (#377)
+
+### Changed
+
+- **The address of a page a council seat cannot read now goes to Parallel or Firecrawl by default.** This happens wherever
+  the web search setting is on, also when it is Exa, for task runs and for review runs with `--tools webfetch`. The service
+  gets the page's address without the part after `#`, and your key for it if there is one, and fetches the page itself.
+  Pages that open normally are not sent. An address that amicus sees holds a password or a secret, or that is private, is
+  not sent, but a secret in the path or under an ordinary name can be. **To turn it off,** set `"pageReader": "off"` in
+  `~/.config/amicus/config.json`; `"webSearch": "off"` also does it, unless you have set `pageReader`. A council whose models are all
+  local does not use it by default. Judges, the chair, `amicus start`, `amicus fanout` and runs with `--agent` never do.
+  See [PRIVACY.md](./PRIVACY.md#page-reader). (#377)
+- **Your Parallel key now also serves the page reader,** saved or set in your environment, and those pages are billed to that
+  Parallel account. A `FIRECRAWL_API_KEY` that is already in your environment is used too, and spends that account's
+  credits. (#377)
+- **A PDF that may not be sent to a page reader now gives the seat an error** instead of the PDF's raw data, for example one at
+  a private address. With the page reader off, nothing changes. (#377)
+
+### Fixed
+
+- **A page that stalls half-way no longer hangs a seat** while the page reader is on. It ends after 15 seconds in which
+  nothing arrives, or after 120 seconds in all; a slow page that keeps arriving still opens. (#377)
+
 ## [4.24.0] - 2026-12-28
 
 Council task runs can now search the web by default, and you can see which pages each seat really opened. The chair now

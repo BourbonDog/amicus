@@ -37,6 +37,7 @@
             "type": "object",
             "required": ["searches", "pages", "cited"],
             "properties": {
+              "readerLimited": { "type": "object", "minProperties": 1, "additionalProperties": false, "properties": { "parallel": { "type": "integer", "minimum": 1 }, "firecrawl": { "type": "integer", "minimum": 1 } }, "description": "Calls in which that outside page reader refused for too many requests; absent when none did." },
               "searches": {
                 "type": "object",
                 "required": ["ok", "failed"],
@@ -53,7 +54,9 @@
                     "chars": { "type": "integer", "minimum": 0 },
                     "truncated": { "const": true },
                     "type": { "type": "string", "minLength": 1 },
-                    "code": { "type": "integer", "minimum": 0 }
+                    "code": { "type": "integer", "minimum": 0 },
+                    "by": { "enum": ["webfetch", "parallel", "firecrawl"], "description": "Opened only, when the page reader ran: what read the page (issue 377)." },
+                    "tried": { "const": true, "description": "Failed only: the page reader was asked for the page, or did not send its address (issue 377)." }
                   }
                 }
               },

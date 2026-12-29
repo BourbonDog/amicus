@@ -15,7 +15,8 @@ Amicus reads API keys from `~/.config/amicus/.env` and from `process.env`. Envir
 | `OPENAI_API_KEY` | Direct OpenAI access. |
 | `ANTHROPIC_API_KEY` | Direct Anthropic access. |
 | `DEEPSEEK_API_KEY` | Direct DeepSeek access. |
-| `PARALLEL_API_KEY` | Optional, and not for a model: your own Parallel key for web search (see [A Parallel key](#a-parallel-key)). |
+| `PARALLEL_API_KEY` | Optional, and not for a model: your own Parallel key for web search and the page reader (see [A Parallel key](#a-parallel-key)). |
+| `FIRECRAWL_API_KEY` | Optional, and not for a model: your own Firecrawl key for the page reader (see [A Firecrawl key](#a-firecrawl-key)). |
 
 **Running models locally?** None of the above are required — `amicus provider` configures Ollama, LM Studio, vLLM, or any other OpenAI-compatible endpoint as an additional provider at $0 marginal cost, no entry in this table needed. See [docs/usage.md § `amicus provider`](./usage.md#amicus-provider) and the `providers` key under [Config file format](#config-file-format) below. Local models also need to be loaded with enough context to fit Amicus's ~26k-token agent prompt (~32k is a safe target) — see **Running local models** in the same `amicus provider` section for the exact commands.
 
@@ -522,8 +523,9 @@ privacy policy is linked from [PRIVACY.md](../PRIVACY.md#web-search).
 ```
 
 It covers council seats, from the CLI and the MCP server, but not `amicus start`, `amicus fanout` or a
-task run with `--agent` (below). An upgrade does not change it. It turns off search only:
-task seats keep `webfetch`, which fetches web addresses. A run reads the setting once, when it starts:
+task run with `--agent` (below). An upgrade does not change it. It also turns off the
+[page reader](#page-reader-pagereader), unless you have set `pageReader`. Task seats keep `webfetch`, which
+fetches web addresses. A run reads the setting once, when it starts:
 to stop searches in a run already going, abort it (`amicus abort <run id>`).
 
 | `webSearch` | Effect |
@@ -569,7 +571,8 @@ one `Note:` with the count; amicus does not switch to the other service.
 
 Without a key, Parallel takes only so many searches. A key of your own raises that limit, and your
 searches are then billed to your Parallel account: $1 to $5 per 1,000 searches when checked on
-2026-12-27. amicus does not count that money: it is not in a run's cost, and `--max-cost` does not
+2026-12-27. The [page reader](#page-reader-pagereader) uses the same key, at $1 to $5 per 1,000 pages when
+checked on 2026-12-28. amicus does not count that money: it is not in a run's cost, and `--max-cost` does not
 limit it.
 
 Get a key at [platform.parallel.ai](https://platform.parallel.ai), then:
@@ -579,18 +582,20 @@ amicus key parallel <key>        # test it and save it
 amicus key parallel --remove     # remove it
 ```
 
-The setup window (`amicus setup`) takes the key too, under "Web search (optional)". Use the window if
+The setup window (`amicus setup`) takes the key too, under "Web search and page reader (optional)". Use the window if
 you have a local provider named `parallel`, because `amicus key parallel` is then about that provider's key.
 
 - **The test is free.** amicus sends Parallel one request with the key and no search. A key Parallel
   refuses is not saved. A key that could not be tested, because you are offline or Parallel gave no
   answer within 10 seconds for example, is saved, and amicus says so.
 - **Where it goes.** The key is kept in `~/.config/amicus/.env` beside your provider keys, and is sent
-  to `search.parallel.ai` with each search that goes there, from any amicus command, and to nobody else.
-- **It changes no setting.** Saving a key does not turn search on and does not change the service. If
-  council searches are off or go to Exa, amicus says that they do not use the key, and what to set.
+  to `search.parallel.ai` with each search that goes there, from any amicus command, with each page the page
+  reader asks Parallel for, and to nobody else.
+- **It changes no setting.** Saving a key turns nothing on and does not change the service. amicus says
+  what uses the key now and, when nothing does, what to set.
 - **Your environment wins.** If `PARALLEL_API_KEY` is set there, that key is used, not the saved one.
-  This includes a key you set there for other work: searches use it and are billed to its account.
+  This includes a key you set there for other work: searches and the page reader use it and are billed to its
+  account.
 - **A local provider can hold the name.** One named `parallel` that you set up with an earlier version keeps
   its own key under `PARALLEL_API_KEY`. amicus does not send that key to Parallel. If you also set
   `PARALLEL_API_KEY` in your environment, that value goes to the provider, even if you meant it for search;
@@ -601,11 +606,84 @@ you have a local provider named `parallel`, because `amicus key parallel` is the
 - **A leftover line counts as a search key.** If `~/.config/amicus/.env` still has a local provider's
   old key as `PARALLEL_API_KEY=` and no provider uses that name any more, for example because you edited
   `config.json` by hand, amicus takes it for a search key and sends it to Parallel. `amicus key` shows it
-  under "Web search:", and `amicus key parallel --remove` removes it.
+  under "Web search and page reader:", and `amicus key parallel --remove` removes it.
 
 amicus does not save an Exa key. The engine puts that key in the address of each request, so when a
 connection drops, the error shows the whole key to the model. An `EXA_API_KEY` that you set in your own
 environment is still used for Exa searches, with that risk.
+
+---
+
+## Page reader (`pageReader`)
+
+When a page that a council seat opens with `webfetch` fails, is nearly empty or is a PDF, amicus gets its
+text from an outside service: [Parallel](https://parallel.ai) or [Firecrawl](https://www.firecrawl.dev). No
+key is needed. For a web page Parallel is asked first, for a PDF Firecrawl, and the other one only when the
+first gives no usable text. Pages that open normally are not sent anywhere. A run that can use the page
+reader says so in one `Notice:`.
+
+**What is sent.** The page's address, without the part after `#`, and your key for that service if there
+is one. An address that holds a password or a secret that amicus recognizes, or that is on your own machine
+or a private network, is not sent. [PRIVACY.md](../PRIVACY.md#page-reader) has the details, the limit of that
+check and each service's privacy policy.
+
+**To turn it off**, put this in `~/.config/amicus/config.json`:
+
+```json
+{ "pageReader": "off" }
+```
+
+| `pageReader` | Effect |
+|---|---|
+| not set | It follows [web search](#web-search-websearch): both services where that setting is on, also when it is `"exa"`; none where it is off, and none for a council whose models are all local, unless you chose search for it. |
+| `"auto"` | Both services, also with web search off and for an all-local council. |
+| `"parallel"` or `"firecrawl"` | Only that service, for web pages and PDFs alike. Otherwise as `"auto"`. |
+| `"off"` or `false` | No page reader. |
+| any other value | No page reader, and a `Notice:` says so. |
+
+A config file that is empty or that amicus cannot read also means no page reader.
+
+It covers council seats that have `webfetch`, from the CLI and the MCP server: task runs by default, and
+review runs with `--tools webfetch`. It never covers judges, the chair, `amicus start`, `amicus fanout` or a
+run with `--agent`. A run reads the setting once, when it starts.
+
+It also needs OpenCode's config folders to be prepared (the "Engine prepared" row of `amicus doctor`). Where that
+could not be done, for example without access to npm, the council runs without the page reader and a `Note:` says so.
+
+**Limits:**
+
+- A seat can ask for 8 pages. After that it gets what `webfetch` gives.
+- Each service has 20 seconds for a page.
+- Firecrawl reads the first 30 pages of a PDF. When that cuts it short, a line at the end of the text says so.
+- amicus does not count what the page reader costs: it is not in a run's cost, and `--max-cost` does not
+  limit it.
+
+What seats get and what the report shows: [docs/council.md § Tool access](./council.md#tool-access-per-usage---tools).
+
+### A Firecrawl key
+
+Without a key, Firecrawl reads only so many pages a day, and it does not publish how many. Parallel has a
+limit too. A Firecrawl key of your own raises Firecrawl's, and the pages then use your Firecrawl credits: 1 credit
+for a web page, and 1 for each page of a PDF, so at most 30 for one PDF. When checked on 2026-12-28, a free
+Firecrawl account had 1,000 credits a month, and more cost about $2 per 1,000 pages.
+
+Get a key at [firecrawl.dev](https://www.firecrawl.dev/app/api-keys), then:
+
+```bash
+amicus key firecrawl <key>        # test it and save it
+amicus key firecrawl --remove     # remove it
+```
+
+The setup window takes it too, in the same place as the Parallel key.
+
+- **The test is free.** amicus asks Firecrawl for the account's credit balance, which uses no page credit. As
+  with a Parallel key, a key Firecrawl refuses is not saved, and one that could not be tested is saved with a
+  warning.
+- **Where it goes.** It is kept in `~/.config/amicus/.env`, and is sent to `mcp.firecrawl.dev` with each page
+  the page reader asks Firecrawl for, to `api.firecrawl.dev` for the test, and to nobody else.
+- **Everything else is as for [a Parallel key](#a-parallel-key).** Saving it changes no setting. A
+  `FIRECRAWL_API_KEY` in your environment is used first, also one you set there for other work, and spends that
+  account's credits. A local provider can hold the name.
 
 ---
 
@@ -876,8 +954,8 @@ Everything lives under `~/.config/amicus/` (`getConfigDir()` in `src/utils/confi
 
 | File | Written by | Contains |
 |---|---|---|
-| `config.json` | `amicus setup` / `saveConfig()` (`src/utils/config.js`) | Top-level keys: `default` (your default model alias), `aliases` (your alias → `provider/model` map), `councils` (saved council presets, e.g. `councils.free`), `providers` (user-defined local / OpenAI-compatible providers added via `amicus provider add`, or by hand — id → `{type, baseURL, flavor, name?, apiKeyEnv?, pricing}`; see [`amicus provider`](./usage.md#amicus-provider)), `webSearch` (see [Web search](#web-search-websearch)), `routing` (`prefer`: `"direct"` \| `"openrouter"`; `migration_notified`: per-vendor flags for the one-time direct-migration notice — see [Routing](#routing)). `0600` permissions. |
-| `.env` | `amicus setup` / `amicus key` | API keys (`OPENROUTER_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, and `PARALLEL_API_KEY` for web search). `0600` permissions. |
+| `config.json` | `amicus setup` / `saveConfig()` (`src/utils/config.js`) | Top-level keys: `default` (your default model alias), `aliases` (your alias → `provider/model` map), `councils` (saved council presets, e.g. `councils.free`), `providers` (user-defined local / OpenAI-compatible providers added via `amicus provider add`, or by hand — id → `{type, baseURL, flavor, name?, apiKeyEnv?, pricing}`; see [`amicus provider`](./usage.md#amicus-provider)), `webSearch` (see [Web search](#web-search-websearch)), `pageReader` (see [Page reader](#page-reader-pagereader)), `routing` (`prefer`: `"direct"` \| `"openrouter"`; `migration_notified`: per-vendor flags for the one-time direct-migration notice — see [Routing](#routing)). `0600` permissions. |
+| `.env` | `amicus setup` / `amicus key` | API keys (`OPENROUTER_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`, `PARALLEL_API_KEY` for web search and the page reader, and `FIRECRAWL_API_KEY` for the page reader). `0600` permissions. |
 | `model-catalog.json` | `refreshCatalog()` (`src/utils/model-catalog.js`) | The cached provider model list, schema-versioned, with a **24-hour TTL**. Also carries refresh-outcome fields — `lastRefreshAttempt` and `lastRefreshError` — stamped on a *failed* refresh without touching the last-good `models`/`fetchedAt` (a bad fetch never clobbers a good cache). Human-readable JSON; safe to delete, it rebuilds on next use. |
 | `alias-notice-state/` | the exit hook (`src/utils/alias-notice.js`, via `alias-notice-state.js`) | one file per stamp — `last-notified.json`, `last-refresh-spawned.json` (each `{ "at": <epoch ms> }`, written atomically) — and `last-refresh.log`, the last background refresh's own output. Never touches `config.json`. Safe to delete — the notice may fire once more and a refresh may start once more. |
 | `sessions-index.json` | `session-index.js` (`recordSession`, written at session start) | A **global** map of `taskId → project path`, consulted only when a per-project session lookup misses (e.g. an MCP server whose cwd differs from where the session was created). Over MCP a row is used only when the project it names passes the same project rule as a `project` argument (a folder the client opened, `AMICUS_PROJECT_DIR`, the folder the server was started in, `AMICUS_PROJECT_ROOTS`, or the temp folder; `src/mcp-index-door.js`), and nothing the MCP server starts (it inherits `AMICUS_UNDER_MCP_SERVER=1`: amicus processes, the Workspace window, the engine, a shell a model runs) consults the index; the command line in your own terminal uses every row. Navigation aid only, never authoritative — a corrupt index degrades to "no entry," never a crash. A project is stored as an absolute path (a relative one is resolved against the cwd when the session starts); a relative row written by an older version is left alone by `doctor --fix`, never pruned. |
@@ -989,6 +1067,10 @@ level includes everything above it.
   // Council seats' web search: "parallel", "exa" or "off" (see Web search above).
   // Leave it out for the default. A value here overrides your engine variables.
   // "webSearch": "off",
+
+  // Who reads a page a seat cannot: "auto", "parallel", "firecrawl" or "off" (see Page reader
+  // above). Leave it out to follow webSearch.
+  // "pageReader": "off",
 
   // Gateway routing policy (see Routing above). `prefer` defaults to "direct"
   // when this key is absent entirely. `tier` is the cost-tier preference the

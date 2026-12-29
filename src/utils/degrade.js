@@ -88,6 +88,8 @@ const DEGRADE_CHANNELS = Object.freeze(new Set([
   // seats still answered, so the exit code does not move. Named mutant "LIMITEDCHANNELUNREG": remove it from this set;
   // reddens tests/council/search-limited-note.test.js "the channel is registered, and the record is information".
   'web-search-limited',
+  // Issue 377: what the run's page reader did, or that it never ran (council/page-reader-note.js). kind 'info' only.
+  'page-reader', 'page-reader-not-loaded',
   'internal',
   // doctor channels
   'doctor-check-failed', 'doctor-fix',

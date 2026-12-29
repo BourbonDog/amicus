@@ -1,5 +1,5 @@
 /**
- * The setup window's web search key (issue 377): what the key handlers do when the card is a web service, not a model provider.
+ * The setup window's web search and page reader keys (issue 377): what the key handlers do when the card is a web service, not a model provider.
  * No catalog warm-up and no default-model offer: no model list depends on this key.
  */
 'use strict';
@@ -14,7 +14,7 @@ const { blocksSave } = require('./ipc-keys');
 
 /** The key the window's hint shows: the file's, else the environment's. For the main process only. */
 function stored(id) {
-  // Nothing the hint does not show: the variable can hold a local provider's key, which is not Parallel's to see.
+  // Nothing the hint does not show: the variable can hold a local provider's key, which is not the service's to see.
   // Named mutant "TESTSANYVALUE": drop this line; reddens tests/electron/ipc-service-keys.test.js "a value that is not shown ...".
   if (!readServiceKeyHints()[id]) { return ''; }
   const { envVar } = SERVICE_KEYS[id];

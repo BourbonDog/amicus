@@ -226,3 +226,17 @@ test('key --remove: two providers with one variable: the key stays until the las
   expect(envFile()).toBe('');
   expect(said.join('')).toContain("Removed bearer for 'two'.\n");
 });
+
+// The page reader's key has a name of its own, treated as the search names are.
+test('provider add --bearer-env FIRECRAWL_API_KEY is refused, in words about a page reader key', async () => {
+  const warn = jest.fn();
+  const saveConfig = jest.fn();
+  const code = await require('../src/cli-handlers-provider').handleProvider(
+    { _: ['provider', 'add', 'foo'], url: 'http://127.0.0.1:1/v1', 'bearer-env': 'FIRECRAWL_API_KEY' },
+    { loadConfig: () => ({}), saveConfig, warn, log: jest.fn(), saveApiKey: jest.fn() });
+  expect(code).toBe(1);
+  expect(warn).toHaveBeenCalledWith('FIRECRAWL_API_KEY is the name of a page reader key, so a local provider cannot use it. '
+    + 'Choose another name for --bearer-env, such as FOO_API_KEY. Nothing was changed.');
+  expect(saveConfig).not.toHaveBeenCalled();
+  expect(require('../src/utils/local-providers').deriveKeyEnv('firecrawl')).toBe('AMICUS_LOCAL_FIRECRAWL_KEY');
+});

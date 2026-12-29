@@ -1,10 +1,11 @@
 /**
- * What to tell the user about a search service's key (issue 377), for `amicus key` and the setup window alike: whether the
+ * What to tell the user about a web service's key (issue 377), for `amicus key` and the setup window alike: whether the
  * value in the environment is their own, and the lines to show after a save or a removal.
  */
 'use strict';
 
-const { SERVICE_KEY_VARS, serviceOfVar, keyLinesOf, resolveWebSearch, webSearchKeyNote } = require('./web-search');
+const { SERVICE_KEY_VARS, serviceOfVar, keyLinesOf, readAmicusConfig, resolveWebSearch } = require('./web-search');
+const { pageReaderState, pageReaderKeyNote, parallelKeyUse } = require('./page-reader-setting');
 
 /**
  * The key the user's own environment holds, or null. Call it BEFORE a save or a removal. The loader knows what it put there.
@@ -26,13 +27,23 @@ function ownEnvironmentKey(id, spelled) {
   return given.includes(value) ? null : value;
 }
 
+/** @param {string} id @returns {{used: boolean, note: string}} whether the service gets this key now, and the sentence that says so */
+function keyUse(id) {
+  const read = readAmicusConfig();
+  const search = resolveWebSearch({ read });
+  const configPath = require('./config').getConfigPath();
+  const state = pageReaderState(read, search);
+  if (id !== 'firecrawl') { return parallelKeyUse(search, state, configPath); }
+  return { used: state.setting === 'auto' || state.setting === 'firecrawl', note: pageReaderKeyNote(state, configPath) };
+}
+
 /** @param {string} id @param {string} key the key just saved @param {string|null} own ownEnvironmentKey(id) before the save @returns {string[]} */
 function savedKeyNotes(id, key, own) {
-  const resolved = resolveWebSearch();
+  const { used, note } = keyUse(id);
   const shadowed = Boolean(own) && own !== String(key).trim();
   const name = SERVICE_KEY_VARS[id];
   return [
-    ...(shadowed && resolved.service === id ? [] : [webSearchKeyNote(resolved, require('./config').getConfigPath())]),
+    ...(shadowed && used ? [] : [note]),
     ...(shadowed ? [`The key is saved but not used: your environment sets ${name} to another key, and that one is used first. ` +
       `To use the saved key, unset ${name}.`] : []),
   ];

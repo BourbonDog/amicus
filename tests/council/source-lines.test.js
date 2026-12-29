@@ -109,6 +109,15 @@ describe('the lists', () => {
   });
 });
 
+// Issue 377. A rescued page says who read it, before the length; a page the engine read says nothing new.
+test('the page reader in a page\'s words', () => {
+  const pages = [opened(1, { by: 'firecrawl' }), opened(2, { by: 'parallel', chars: 120 }), opened(3, { by: 'webfetch' }), opened(4),
+    { url: 'https://a.org/l', status: 'opened', truncated: true, by: 'parallel' }];
+  expect(list({ pages, cited: [{ url: 'https://a.org/1', seen: 'opened' }] }, 'opened').items).toEqual([
+    'https://a.org/1 (read through Firecrawl, 5,200 characters, cited)', 'https://a.org/2 (read through Parallel, nearly empty, 120 characters)',
+    'https://a.org/3 (5,200 characters)', 'https://a.org/4 (5,200 characters)', 'https://a.org/l (read through Parallel, long page, cut short)']);
+});
+
 test('the note', () => {
   expect(SOURCES_NOTE).toBe('Recorded by amicus from each seat\'s own web calls, not by the seat. It shows which addresses were opened, not whether a claim is right: a source seen only in search results can still be correct, and an address can look unseen because the site redirected it or the page has more than one address.');
 });

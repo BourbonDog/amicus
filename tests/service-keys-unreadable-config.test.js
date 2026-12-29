@@ -75,13 +75,14 @@ describe.each([
     expect(services().saveServiceKey('parallel', 'typed-key')).toEqual(refused);
     expect(services().removeServiceKey('parallel')).toEqual(refused);
     await expect(services().validateServiceKey('parallel', TOKEN)).resolves.toEqual({ valid: false, status: null, error: why(problem) });
-    expect(services().readServiceKeyHints()).toEqual({ parallel: false });
+    expect(services().readServiceKeyHints()).toEqual({ parallel: false, firecrawl: false });
     expect(envFile()).toBe(`${VAR}=${TOKEN}\n`);
   });
 
   test('the list says why, not "not set"', async () => {
     await handleKey({ _: ['key'] });
-    expect(out.slice(-2)).toEqual([`  parallel     ✗  cannot tell: ${problem} (${path.join(tmp, 'config.json')})`, '']);
+    const cannot = `✗  cannot tell: ${problem} (${path.join(tmp, 'config.json')})`;
+    expect(out.slice(-3)).toEqual([`  parallel     ${cannot}`, `  firecrawl    ${cannot}`, '']);
   });
 });
 

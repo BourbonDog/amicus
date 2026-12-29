@@ -19,7 +19,7 @@ const { getConfigPath } = require('../src/utils/config');
 
 const VAR = 'PARALLEL_API_KEY';
 const KEY = 'made-up-parallel-key-of-letters';
-const USES = 'Council searches now use this key and are billed to that Parallel account.';
+const USES = 'Council searches and the page reader now use this key, billed to that Parallel account.';
 
 let tmp;
 let realEnv;
@@ -28,7 +28,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'key-service-'));
   realEnv = process.env;
   process.env = { ...realEnv, AMICUS_ENV_DIR: tmp, AMICUS_CONFIG_DIR: tmp };
-  for (const name of [...Object.values(PROVIDER_ENV_MAP), 'GEMINI_API_KEY', VAR, 'EXA_API_KEY']) { delete process.env[name]; }
+  for (const name of [...Object.values(PROVIDER_ENV_MAP), 'GEMINI_API_KEY', VAR, 'EXA_API_KEY', 'FIRECRAWL_API_KEY']) { delete process.env[name]; }
   expect([getEnvPath(), getConfigPath()]).toEqual([path.join(tmp, '.env'), path.join(tmp, 'config.json')]);
   out = [];
   for (const level of ['log', 'warn', 'error']) { jest.spyOn(console, level).mockImplementation((line) => { out.push(line); }); }
@@ -51,7 +51,7 @@ describe('amicus key: the list', () => {
 
   test('with nothing saved, only the new block is new', async () => {
     await key();
-    expect(out).toEqual([...BEFORE, '', 'Web search:', '  parallel     ✗  not set', '']);
+    expect(out).toEqual([...BEFORE, '', 'Web search and page reader:', '  parallel     ✗  not set', '  firecrawl    ✗  not set', '']);
   });
 
   test('a saved key is masked, and a local provider of the same name is listed too', async () => {
@@ -59,7 +59,7 @@ describe('amicus key: the list', () => {
     fs.writeFileSync(getEnvPath(), `${VAR}=${KEY}\n`);
     await key();
     expect(out).toEqual([...BEFORE, '', 'Local providers:', '  parallel     no key required',
-      '', 'Web search:', `  parallel     ✓  made-up-${'•'.repeat(12)}`, '']);
+      '', 'Web search and page reader:', `  parallel     ✓  made-up-${'•'.repeat(12)}`, '  firecrawl    ✗  not set', '']);
   });
 });
 
@@ -99,12 +99,12 @@ describe('amicus key parallel <key>', () => {
   });
 
   test.each([
-    ['exa', { webSearch: 'exa' }, 'they go to Exa'],
+    ['exa', { webSearch: 'exa', pageReader: 'off' }, 'they go to Exa'],
     ['off', { webSearch: 'off' }, 'web search is off ("webSearch" is off in the amicus config)'],
   ])('with the setting at %s, says the key is not used and how to switch, and changes no setting', async (_label, doc, why) => {
     config(doc);
     await key('parallel', KEY);
-    expect(out[2]).toBe(`The key is saved, but council searches do not use it: ${why}. To use it there, set "webSearch": "parallel" in ${getConfigPath()}.`);
+    expect(out[2]).toBe(`The key is saved, but council searches do not use it: ${why}. To use it there, set "webSearch": "parallel" in ${getConfigPath()}. The page reader does not use it either.`);
     expect(out).toHaveLength(3);
     expect(JSON.parse(fs.readFileSync(getConfigPath(), 'utf-8'))).toEqual(doc);
   });
@@ -120,7 +120,7 @@ describe('amicus key parallel <key>', () => {
   });
 
   test('... and with the setting elsewhere, both reasons are given', async () => {
-    config({ webSearch: 'exa' });
+    config({ webSearch: 'exa', pageReader: 'off' });
     process.env[VAR] = 'the-users-own-key';
     await key('parallel', KEY);
     expect(out.slice(2)).toEqual([expect.stringContaining('they go to Exa'), expect.stringContaining(`unset ${VAR}`)]);
@@ -168,7 +168,7 @@ describe('while a local provider keeps its key in PARALLEL_API_KEY', () => {
 
   test('the list names the provider instead of a hint', async () => {
     await key();
-    expect(out.slice(-4)).toEqual(['', 'Web search:', `  parallel     ✗  not set (local provider 'lab' uses ${VAR})`, '']);
+    expect(out.slice(-5)).toEqual(['', 'Web search and page reader:', `  parallel     ✗  not set (local provider 'lab' uses ${VAR})`, '  firecrawl    ✗  not set', '']);
   });
 
   test.each([['a save', () => key('parallel', KEY)], ['--remove', () => remove('parallel')]])('%s is refused before anything is sent', async (_label, go) => {
@@ -197,7 +197,7 @@ describe('amicus key exa', () => {
   test('beside a local provider named parallel it names the setup window: the command would save the key as that provider\'s', async () => {
     config({ providers: { parallel: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', flavor: 'vllm' } } });
     await expect(handleKey({ _: ['key', 'exa'] })).rejects.toThrow('exit 1');
-    expect(out.join('\n').split('\n').pop()).toBe('To save a key for Parallel instead: amicus setup, under "Web search (optional)"');
+    expect(out.join('\n').split('\n').pop()).toBe('To save a key for Parallel instead: amicus setup, under "Web search and page reader (optional)"');
   });
 });
 
@@ -215,6 +215,75 @@ test('an unknown name is told of the web search key too; an inherited one is unk
   for (const name of ['fakeai', 'constructor']) {
     out.length = 0;
     await expect(key(name, KEY)).rejects.toThrow('exit 1');
-    expect(out).toEqual([`Error: Unknown provider "${name}". Known providers: ${Object.keys(PROVIDER_ENV_MAP).join(', ')}. Web search key: parallel`]);
+    expect(out).toEqual([`Error: Unknown provider "${name}". Known providers: ${Object.keys(PROVIDER_ENV_MAP).join(', ')}. Web search and page reader keys: parallel, firecrawl`]);
   }
+});
+
+describe('amicus key firecrawl', () => {
+  const FC = `fc-${'0'.repeat(32)}`;
+  const NOW = 'Failed pages and PDFs that council seats open are now read with this key and use that Firecrawl account\'s credits.';
+  const stored = () => loadEnvEntries().get('FIRECRAWL_API_KEY');
+  const unused = (why) => `The key is saved, but the page reader does not use it: ${why}. To use it there, set "pageReader": "auto" or "firecrawl" in ${getConfigPath()}.`;
+
+  test('adds, lists it masked, replaces and removes', async () => {
+    await key('firecrawl', FC);
+    expect(mockValidate).toHaveBeenCalledWith('firecrawl', FC);
+    expect(stored()).toBe(FC);
+    expect(out).toEqual(['Testing the firecrawl key...', 'firecrawl key tested and saved.', NOW]);
+    out.length = 0;
+    await key();
+    expect(out).toContain(`  firecrawl    ✓  fc-00000${'•'.repeat(12)}`);
+    expect(out.join()).not.toContain(FC);
+    await key('firecrawl', `fc-${'1'.repeat(32)}`);
+    expect(stored()).toBe(`fc-${'1'.repeat(32)}`);
+    out.length = 0;
+    await remove('firecrawl');
+    expect(out).toEqual(['firecrawl key removed.']);
+    expect(stored()).toBeUndefined();
+  });
+
+  test('a 401 saves nothing; with no key it says where to get one', async () => {
+    mockValidate.mockResolvedValue({ valid: false, status: 401, keyRejected: true, error: 'Invalid API key (401)' });
+    await expect(key('firecrawl', FC)).rejects.toThrow('exit 1');
+    expect(stored()).toBeUndefined();
+    out.length = 0;
+    await expect(key('firecrawl')).rejects.toThrow('exit 1');
+    expect(out).toEqual(['Error: API key is required. Usage: amicus key firecrawl <apikey>  (get one at https://www.firecrawl.dev/app/api-keys)']);
+  });
+
+  test.each([
+    ['the reader on Parallel only', { pageReader: 'parallel' }, 'it uses Parallel only'],
+    ['the reader off', { pageReader: 'off' }, '"pageReader" is off in the amicus config'],
+    ['a bad value', { pageReader: 'tavily' }, 'pageReader in the amicus config must be "auto", "parallel", "firecrawl" or "off"'],
+    ['following a web search that is off', { webSearch: 'off' }, 'it follows web search, which is off ("webSearch" is off in the amicus config)'],
+  ])('with %s, says the key is not used, why and what to set', async (_label, doc, why) => {
+    config(doc);
+    await key('firecrawl', FC);
+    expect(out[2]).toBe(unused(why));
+    expect(out).toHaveLength(3);
+    expect(JSON.parse(fs.readFileSync(getConfigPath(), 'utf-8'))).toEqual(doc);
+  });
+
+  test.each([[{ webSearch: 'off', pageReader: 'auto' }], [{ pageReader: 'firecrawl' }], [{ webSearch: 'exa' }]])('%j uses it', async (doc) => {
+    config(doc);
+    await key('firecrawl', FC);
+    expect(out[2]).toBe(NOW);
+  });
+
+  test('a shell key shadows the saved one', async () => {
+    process.env.FIRECRAWL_API_KEY = 'the-users-own-key';
+    await key('firecrawl', FC);
+    expect(out.slice(2)).toEqual(['The key is saved but not used: your environment sets FIRECRAWL_API_KEY to another key, and that one is used first. '
+      + 'To use the saved key, unset FIRECRAWL_API_KEY.']);
+  });
+
+  test('a local provider holding the name: refused before any test, in words about a Firecrawl key', async () => {
+    config({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', flavor: 'vllm', apiKeyEnv: 'FIRECRAWL_API_KEY' } } });
+    await expect(key('firecrawl', FC)).rejects.toThrow('exit 1');
+    expect(out[0]).toContain("local provider 'lab' already keeps its own key under FIRECRAWL_API_KEY, the name a Firecrawl key needs.");
+    expect(mockValidate).not.toHaveBeenCalled();
+    out.length = 0;
+    await key();
+    expect(out).toContain("  firecrawl    ✗  not set (local provider 'lab' uses FIRECRAWL_API_KEY)");
+  });
 });

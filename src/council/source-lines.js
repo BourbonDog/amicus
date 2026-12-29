@@ -26,6 +26,8 @@ const LABELS = {
   none: 'Cited, with no record that the seat saw it',
 };
 
+const READERS = { parallel: 'Parallel', firecrawl: 'Firecrawl' };
+
 const grouped = n => n.toLocaleString('en-US');
 const plural = (n, one, many) => `${grouped(n)} ${n === 1 ? one : many}`;
 
@@ -46,7 +48,8 @@ function weakness(page) {
 function pageWords(page) {
   if (page.status === 'failed') { return page.code; }
   const length = page.chars === undefined ? '' : plural(page.chars, 'character', 'characters');
-  return weakness(page) || (page.truncated ? 'long page, cut short' : length);
+  const reader = READERS[page.by] && `read through ${READERS[page.by]}`; // the engine's own reading needs no words
+  return [reader, weakness(page) || (page.truncated ? 'long page, cut short' : length)].filter(Boolean).join(', ');
 }
 
 /**
@@ -87,4 +90,4 @@ function describeSources({ searches, pages, cited }) {
   };
 }
 
-module.exports = { SOURCES_NOTE, describeSources, plural };
+module.exports = { SOURCES_NOTE, READERS, describeSources, plural };

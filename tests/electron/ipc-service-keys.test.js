@@ -26,7 +26,7 @@ const KEY = 'made-up-parallel-key-of-letters';
 const OWN = 'the-users-own-key';
 const SHADOWED = `The key is saved but not used: your environment sets ${VAR} to another key, and that one is used first. ` +
   `To use the saved key, unset ${VAR}.`;
-const USES = 'Council searches now use this key and are billed to that Parallel account.';
+const USES = 'Council searches and the page reader now use this key, billed to that Parallel account.';
 const HELD = `local provider 'lab' already keeps its own key under ${VAR}, the name a Parallel search key needs. ` +
   'To free it, run: amicus key lab --remove, then: amicus key lab <its key>. Or remove the provider: amicus provider remove lab';
 
@@ -36,7 +36,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ipc-service-'));
   realEnv = process.env;
   process.env = { ...realEnv, AMICUS_ENV_DIR: tmp, AMICUS_CONFIG_DIR: tmp };
-  for (const name of [...Object.values(PROVIDER_ENV_MAP), 'GEMINI_API_KEY', VAR]) { delete process.env[name]; }
+  for (const name of [...Object.values(PROVIDER_ENV_MAP), 'GEMINI_API_KEY', VAR, 'FIRECRAWL_API_KEY']) { delete process.env[name]; }
   expect([getEnvPath(), getConfigPath()]).toEqual([path.join(tmp, '.env'), path.join(tmp, 'config.json')]);
   jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   mockRefreshCatalog.mockClear();
@@ -126,10 +126,10 @@ describe('Save & Test', () => {
     expect(fs.readFileSync(getEnvPath(), 'utf-8')).toBe(before);
   });
 
-  test('searches that go to Exa: says that the key is not used and what to set', async () => {
-    fs.writeFileSync(getConfigPath(), JSON.stringify({ webSearch: 'exa' }));
+  test('searches that go to Exa, page reader off: says that the key is not used and what to set', async () => {
+    fs.writeFileSync(getConfigPath(), JSON.stringify({ webSearch: 'exa', pageReader: 'off' }));
     expect((await openWindow()('save-key', 'parallel', KEY)).notes).toEqual(['The key is saved, but council searches do not use it: they go to Exa. '
-      + `To use it there, set "webSearch": "parallel" in ${getConfigPath()}.`]);
+      + `To use it there, set "webSearch": "parallel" in ${getConfigPath()}. The page reader does not use it either.`]);
   });
 
   test('another key in the user\'s own environment is used first: said at every save in the window, and at every removal', async () => {
@@ -179,4 +179,17 @@ describe('Remove', () => {
     expect(saved()).toBeUndefined();
     expect(mockRemoveFromAuthJson).not.toHaveBeenCalled();
   });
+});
+
+test('the Firecrawl key: saved through its own probe, shown as a hint, removed, and it is no model key', async () => {
+  const call = openWindow();
+  const FC = `fc-${'0'.repeat(32)}`;
+  const answer = await call('save-key', 'firecrawl', FC);
+  expect(mockValidate).toHaveBeenCalledWith('firecrawl', FC);
+  expect(answer).toEqual({ success: true, notes: ['Failed pages and PDFs that council seats open are now read with this key and use that Firecrawl account\'s credits.'] });
+  const keys = await call('get-api-keys');
+  expect(keys.hints.firecrawl).toBe(`fc-00000${'•'.repeat(12)}`);
+  expect(Object.values(keys.status)).toEqual([false, false, false, false, false]);
+  expect(await call('remove-key', 'firecrawl')).toMatchObject({ success: true, message: 'Key removed' });
+  expect(loadEnvEntries().has('FIRECRAWL_API_KEY')).toBe(false);
 });

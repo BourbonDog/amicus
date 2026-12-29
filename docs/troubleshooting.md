@@ -5,7 +5,7 @@
 
 ## First: run `amicus doctor`
 
-Before working through any symptom below, run `amicus doctor` (plugin-only installs: `npx -y amicus@latest doctor`). It checks, in order: Node version, config directory, the empty folder amicus starts programs in (it reports, and never empties, a folder that holds something), API keys, default model, catalog freshness, alias staleness and drift, the ANTHROPIC_BASE_URL form, the web search service and whether it has a key, the OpenCode binary, the OpenCode engine's MCP launch path, Electron, installed skills, MCP registration, the legacy sidecar MCP entry, session index and session metadata tmp files, OpenRouter credit, local providers, and the project root — and prints a targeted fix hint for every failing check. `amicus doctor --fix` self-heals what it can (e.g. re-installs a broken Electron in place); `--json` gives machine-readable output.
+Before working through any symptom below, run `amicus doctor` (plugin-only installs: `npx -y amicus@latest doctor`). It checks, in order: Node version, config directory, the empty folder amicus starts programs in (it reports, and never empties, a folder that holds something), API keys, default model, catalog freshness, alias staleness and drift, the ANTHROPIC_BASE_URL form, the web search service and whether it has a key, the same for the page reader, the OpenCode binary, the OpenCode engine's MCP launch path, Electron, installed skills, MCP registration, the legacy sidecar MCP entry, session index and session metadata tmp files, OpenRouter credit, local providers, and the project root — and prints a targeted fix hint for every failing check. `amicus doctor --fix` self-heals what it can (e.g. re-installs a broken Electron in place); `--json` gives machine-readable output.
 
 Amicus starts the programs it depends on from their installed locations. If it prints `Notice: a file in this folder is named like a program amicus uses`, it started the installed program, not that file; check that the file is one you expect. On Windows amicus does not start the engine when the folder it is run from holds a file named like the engine program (`opencode`, alone or followed by a dot and an extension such as `opencode.cmd`; the configuration files `opencode.json` and `opencode.jsonc` are fine): it says so and stops. That folder is the process's own working folder, not `--cwd` or an MCP `project` (under the MCP server, the folder the server runs in or `AMICUS_PROJECT_DIR`). Run amicus from another folder or rename the file. A PATH entry inside the folder amicus is run from is not used to find the programs amicus uses (unless the folder is a filesystem root or your home folder or above it), and amicus says so once. Programs that do not need the project (npm, `claude`, `netstat`, `lsof`, the background catalog refresh) start in `empty-workdir` inside the amicus config folder; if that folder holds anything, amicus does not start them there, says once on stderr what it does instead (for example `amicus update` does not run), and never empties it: delete its contents. `amicus update` also stops with a message when npm cannot be found on PATH; run `npm install -g amicus@latest` yourself. These protections apply once amicus itself is running; how another application starts amicus is outside them.
 
@@ -478,6 +478,65 @@ To search on an all-local run anyway, set `"webSearch"` to a
 service, turn on one of the engine's search variables (for example `OPENCODE_ENABLE_PARALLEL=1`), or pass
 `--tools websearch`. See
 [Web search](./configuration.md#web-search-websearch).
+
+---
+
+## A Page Could Not Be Read, or the Page Reader Did Not Run
+
+When a page a council seat opens fails, is nearly empty or is a PDF, amicus asks an outside
+[page reader](./configuration.md#page-reader-pagereader) for its text. When that fails too, the seat gets the error
+with the reason after it. You see that reason only if the seat repeats it: the report and the seat's saved log say
+just `could not be opened`, with the code when there was one.
+
+**`…; page reader: Parallel: <reason>; Firecrawl: <reason>`**: the address was sent, and no service returned
+the text. Often the page is really gone or closed to robots.
+
+| Reason | What it means |
+|---|---|
+| `the page answered 404` (or another code), `could not reach the page`, `could not read the page` | The service could not open the page either. |
+| `too little text` | It returned less than 200 characters. |
+| `timed out` | No answer within 20 seconds. |
+| `the key was refused` | Test the key again: `amicus key parallel <key>` or `amicus key firecrawl <key>`. |
+| `refused for too many requests` | See the `Note:` below. |
+| `the service answered 500` (or another code), `no usable answer`, `the answer was too large` | The service failed. Try again later. |
+
+`page reader: the limit of 8 pages for one seat was reached` means that this page was not sent.
+
+**`…; not sent to a page reader: <reason>`**: amicus did not send the address. The reason is one of these:
+
+- `the address holds a password or an access token`: this goes by the names of the address's parameters, so an
+  ordinary one, such as `sessionId=3`, can be refused too.
+- `the address is private or local`: this is also said when the page redirects to such an address.
+- `the host name does not resolve`: your machine could not look up the host. On a network where only the proxy
+  looks up names, this is so for every page, and the page reader then sends nothing. The same can happen on a
+  network that has only IPv6 and translates the addresses of IPv4 sites: there the reason is
+  `the address is private or local`.
+- `only http and https addresses are sent`.
+
+**`Note: Firecrawl refused 2 page reader calls for too many requests — …`** (or Parallel): without a key, each
+service takes only so many. Save [your own key](./configuration.md#a-firecrawl-key), with
+`amicus key firecrawl <key>` or `amicus key parallel <key>`; the pages then use that account's credits. If you
+have a key, that account reached its limit. The exit code does not change.
+
+**`Note: The page reader did not run — …`**: the engine ran without amicus's plugin, so seats got only what
+`webfetch` gives. Two causes are known:
+
+- An OpenCode config folder is not prepared, for example because npm could not be reached. With a plugin the engine
+  would then wait for npm and might not start, so amicus leaves the page reader off. If the "Engine prepared" row of
+  `amicus doctor` warns, run `amicus doctor --fix`. If the "Page reader" row warns, the folder it names is one that amicus
+  does not prepare: a trusted project's `.opencode/`, or any folder with `AMICUS_ENGINE_PREPARE=0`. The engine installs
+  into it by itself during a run without the page reader, so a later run has the page reader. Run doctor in the folder
+  you started the run in; it does not see trust given with `--trust-project-config`.
+- `OPENCODE_PURE` is in your environment, which turns plugins off. The "Page reader" row says so too. Unset it and run
+  again.
+
+**`Notice: the page reader is off for this run: …`**: `"pageReader"` in `~/.config/amicus/config.json` has a
+value amicus does not know. Use `"auto"`, `"parallel"`, `"firecrawl"` or `"off"`.
+
+**A quote differs slightly from the page.** A page marked `read through Parallel` or `read through Firecrawl` in the
+report came as the service's tidied text, possibly from a saved copy. Compare the quote with the page itself.
+
+`amicus doctor` shows which services are in use, whether each has a key, or why the page reader is off.
 
 ---
 

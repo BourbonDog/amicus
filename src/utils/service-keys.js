@@ -1,5 +1,6 @@
 /**
- * Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search.
+ * Keys for web services that are not model providers (issue 377): the user's own Parallel key, for web search and the page
+ * reader, and their Firecrawl key, for the page reader.
  * Kept in the same amicus .env as provider keys, but apart from provider-registry.js, which feeds routing and model lists.
  * The engine reads the variable from its environment; amicus only stores it. Exa is left out on purpose: the pinned engine
  * puts an Exa key in the request address, and a dropped connection then shows the whole key to the model.
@@ -13,9 +14,14 @@ const { SERVICE_KEY_VARS, readAmicusConfig, keyHolder, heldKeyProblem } = requir
 
 const SERVICE_KEYS = Object.freeze({
   parallel: Object.freeze({ envVar: SERVICE_KEY_VARS.parallel, label: 'Parallel (web search)', keysUrl: 'https://platform.parallel.ai' }),
+  firecrawl: Object.freeze({ envVar: SERVICE_KEY_VARS.firecrawl, label: 'Firecrawl (page reader)', keysUrl: 'https://www.firecrawl.dev/app/api-keys' }),
 });
 
-/** The free test of each key. Parallel answers an MCP `initialize` with 401 for a wrong key, and 200 for a good one or none. */
+/**
+ * The free test of each key. Parallel answers an MCP `initialize` with 401 for a wrong key, and 200 for a good one or none.
+ * Firecrawl's `initialize` accepts a wrong key, so its credit balance is asked instead: 401 for a wrong key, and no page
+ * credit is used.
+ */
 const PROBES = {
   parallel: {
     url: 'https://search.parallel.ai/mcp',
@@ -27,6 +33,7 @@ const PROBES = {
       params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'amicus', version: require('../../package.json').version } },
     }),
   },
+  firecrawl: { url: 'https://api.firecrawl.dev/v2/team/credit-usage', authHeader: (key) => ({ Authorization: `Bearer ${key}` }) },
 };
 
 /** hasOwnProperty: `constructor`, typed by a user, must not find Object.prototype's. */
@@ -72,7 +79,7 @@ function changeServiceKey(id, change) {
 
 /**
  * @param {Map<string, string>} [entries] an earlier loadEnvEntries() result
- * @returns {{parallel: string|false}} masked; the file wins over the environment, as in readApiKeyHints; false when the key
+ * @returns {{parallel: string|false, firecrawl: string|false}} masked; the file wins over the environment, as in readApiKeyHints; false when the key
  *   there is, or may be, a local provider's (serviceKeyRefusal)
  */
 function readServiceKeyHints(entries = loadEnvEntries()) {
@@ -97,7 +104,7 @@ function removeServiceKey(id, deps) {
   return changeServiceKey(id, (envVar) => removeRawEnv(envVar, deps));
 }
 
-/** Test a key with one free request, which serviceKeyRefusal stops: the key may not be Parallel's to see. Always resolves, with the shape validateApiKey returns. */
+/** Test a key with one free request, which serviceKeyRefusal stops: the key may not be the service's to see. Always resolves, with the shape validateApiKey returns. */
 async function validateServiceKey(id, key) {
   if (!isServiceKey(id)) { return { valid: false, status: null, error: unknown(id).error }; }
   if (isBlankSecret(key)) { return { valid: false, status: null, error: 'API key is required' }; }

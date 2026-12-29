@@ -53,6 +53,7 @@ src/
 │   ├── ledger.js
 │   ├── output-truncated-note.js
 │   ├── outside-run-hint.js
+│   ├── page-reader-note.js
 │   ├── parse-stage2.js
 │   ├── peer-split.js
 │   ├── presets-cli.js
@@ -106,7 +107,7 @@ src/
 │   ├── seat-dir.js  # The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5).
 │   ├── seat-sources.js  # One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379).
 │   ├── seat-tools.js
-│   ├── seat-web-search.js  # Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this
+│   ├── seat-web-search.js  # Whether THIS council run's seats may search the web (#376, #375), and whether pages they cannot open may go to an
 │   ├── seats.js
 │   ├── source-lines.js  # The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure.
 │   ├── stage1-bind.js
@@ -163,6 +164,13 @@ src/
 │   ├── pack-run-fields.js  # What `pack save --from-run` may keep from a run's own documents.
 │   ├── pack-store.js
 │   └── pack-validate.js
+├── page-reader/
+│   ├── address-guard.js  # May an address be sent to an outside page reader (issue 377)? Not when it holds a secret or points into a private network.
+│   ├── engine-start.js  # What an engine start gets for the backup page reader (issue 377): the plugin in its config, and its variables around the spawn.
+│   ├── hooks.js  # An outside reader behind the engine's own `webfetch` (issue 377). The before hook opens the page itself; when that fails or gives
+│   ├── plugin.mjs
+│   ├── read-page.js  # A page's text from an outside reader (issue 377): the address guard, then one reader after the other.
+│   └── readers.js  # The two outside reading services (issue 377): one JSON-RPC `tools/call` each, in the shapes measured 2026-12-28.
 ├── prompts/
 │   └── cowork-agent-prompt.js  # Cowork Agent Prompt
 ├── sidecar/
@@ -305,7 +313,7 @@ src/
 │   ├── doctor-opencode-checks.js  # The two doctor rows about what Amicus's engine shares with an OpenCode on the same machine
 │   ├── doctor-output-budget-check.js  # #218 PR 2: the 'output-budget' doctor row.
 │   ├── doctor-summary.js  # Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the
-│   ├── doctor-web-search-check.js  # Doctor's 'web-search' row (issue 377): the service searches use now, and whether it has a key. No network, never a key.
+│   ├── doctor-web-search-check.js  # Doctor's 'web-search' and 'page-reader' rows (issue 377): the services in use now, and whether each has a key. No
 │   ├── dropped-members.js  # ONE home for the sentence that says a council preset member was not seated.
 │   ├── engine-db.js  # amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db.
 │   ├── engine-ensure.js  # ensureEngine() — runtime engine self-heal at server start (report #2).
@@ -387,6 +395,7 @@ src/
 │   ├── node-version-guard.js
 │   ├── openrouter-credit.js  # The OpenRouter credit/limit probe, split out of api-key-validation.js to keep
 │   ├── output-length.js  # #218 PR 3: name the "Mode 2" death.
+│   ├── page-reader-setting.js  # The `pageReader` setting (issue 377): whether a page a seat cannot read goes to an outside reading service, and to
 │   ├── path-fence.js  # Shared realpath-containment fence.
 │   ├── path-length.js  # The LENGTH rule of the text gate: a path longer than the platform can open is refused by its text, before
 │   ├── path-setup.js
@@ -424,8 +433,8 @@ src/
 │   ├── same-name-notice.js  # A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses.
 │   ├── secret-patterns.js  # The secret shapes amicus recognises, in ONE list for the commit gate and the redactor.
 │   ├── server-setup.js  # Server Setup Utilities
-│   ├── service-key-status.js  # What to tell the user about a search service's key (issue 377), for `amicus key` and the setup window alike: whether the
-│   ├── service-keys.js  # Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search.
+│   ├── service-key-status.js  # What to tell the user about a web service's key (issue 377), for `amicus key` and the setup window alike: whether the
+│   ├── service-keys.js  # Keys for web services that are not model providers (issue 377): the user's own Parallel key, for web search and the page
 │   ├── session-abort.js  # Session abort utilities: signal handler installation and terminal metadata writes.
 │   ├── session-index-prune.js
 │   ├── session-index-tmp-sweep.js
@@ -435,6 +444,7 @@ src/
 │   ├── session-path.js  # Session path resolution.
 │   ├── session-status.js  # #202: render the engine's SESSION STATUS as a clause on a leg's death report.
 │   ├── shared-server.js
+│   ├── sources-record.js  # The shape of a `sources` record: its page rows, the page reader's marks (issue 377) and the check of one read back from
 │   ├── spend-ledger.js
 │   ├── start-helpers.js  # Start Command Helpers
 │   ├── test-write-guard.js  # Inside a test run, refuse a write into the REAL user's amicus folders that the process record
@@ -474,7 +484,7 @@ src/
 ├── cli-handlers-fanout.js  # CLI handler for the fanout command (multi-model parallel runs).
 ├── cli-handlers-init.js  # `amicus init [--claude] [--desktop] [--json]` (v4.2 §4.8, C2). Re-runs the
 ├── cli-handlers-key-local.js  # amicus key <localId> — bearer lifecycle for a config-defined local /
-├── cli-handlers-key-service.js  # `amicus key parallel` (save, or --remove), `amicus key exa` (why there is none), and the "Web search:" block of `amicus key` (issue 377).
+├── cli-handlers-key-service.js  # `amicus key parallel|firecrawl` (save, or --remove), `amicus key exa` (why there is none), and the "Web search and page
 ├── cli-handlers-pack.js
 ├── cli-handlers-provider.js  # `amicus provider add|list|test|remove` (v4.2 §4.6): configure local /
 ├── cli-handlers-resume-continue.js  # CLI Resume/Continue Handlers (B21-rest extraction)
@@ -552,7 +562,7 @@ electron/
 ├── ipc-aliases.js  # IPC for the setup wizard's "Needs review" section (issue 238 D9, Phase 3).
 ├── ipc-guard.js  # IPC Guard Helpers
 ├── ipc-keys.js  # Key IPC handlers for the setup window: `sidecar:validate-key`,
-├── ipc-service-keys.js  # The setup window's web search key (issue 377): what the key handlers do when the card is a web service, not a model provider.
+├── ipc-service-keys.js  # The setup window's web search and page reader keys (issue 377): what the key handlers do when the card is a web service, not a model provider.
 ├── ipc-setup-local.js  # IPC handlers for the Electron wizard's "Local server" card (Task 13, v4.2 §4.6).
 ├── ipc-setup.js  # IPC Setup Handlers
 ├── ipc-workspace.js  # Council Workspace IPC (v4.4 §4.5) — all seven workspace: channels.
@@ -678,7 +688,7 @@ evals/
 | `cli-handlers-fanout.js` | CLI handler for the fanout command (multi-model parallel runs). | `handleFanout()` |
 | `cli-handlers-init.js` | `amicus init [--claude] [--desktop] [--json]` (v4.2 §4.8, C2). Re-runs the | `handleInit()` |
 | `cli-handlers-key-local.js` | amicus key <localId> — bearer lifecycle for a config-defined local / | `handleLocalKey()`, `formatLocalKeyList()`, `maskKey()` |
-| `cli-handlers-key-service.js` | `amicus key parallel` (save, or --remove), `amicus key exa` (why there is none), and the "Web search:" block of `amicus key` (issue 377). | `isServiceKeyCommand()`, `handleServiceKey()`, `formatServiceKeyList()` |
+| `cli-handlers-key-service.js` | `amicus key parallel|firecrawl` (save, or --remove), `amicus key exa` (why there is none), and the "Web search and page | `isServiceKeyCommand()`, `handleServiceKey()`, `formatServiceKeyList()` |
 | `cli-handlers-pack.js` |  | `handlePack()` |
 | `cli-handlers-provider.js` | `amicus provider add|list|test|remove` (v4.2 §4.6): configure local / | `handleProvider()`, `isLoopbackUrl()`, `isPlaintextRemote()` |
 | `cli-handlers-resume-continue.js` | CLI Resume/Continue Handlers (B21-rest extraction) | `handleResume()`, `handleContinue()` |
@@ -766,6 +776,7 @@ evals/
 | `council/ledger.js` |  | `buildLedgerRows()`, `appendRun()`, `deriveReliability()`, `buildStatsDoc()`, `LEDGER_FILE` |
 | `council/output-truncated-note.js` |  | `truncatedReviewNote()` |
 | `council/outside-run-hint.js` |  | `outsideRunNotice()`, `outsideRunHint()`, `outsideRunHintField()`, `outsideRunHintForId()`, `isSafeDisplayDir()` |
+| `council/page-reader-note.js` |  | `pageReaderNote()` |
 | `council/parse-stage2.js` |  | `parseJudgeOutput()`, `parseChairVerdict()`, `CHAIR_VERDICTS`, `JUDGE_VERDICTS`, `parseChairAnswer()` |
 | `council/peer-split.js` |  | `peersOf()`, `unattributedPeerDrops()` |
 | `council/presets-cli.js` |  | `runSave()`, `runList()`, `runShow()` |
@@ -815,13 +826,13 @@ evals/
 | `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `runTextBlock()`, `sanitizeRunText()`, `escapeJsonText()`, `terminalJson()` |
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
-| `council/search-limited-note.js` |  | `searchLimitedNote()` |
+| `council/search-limited-note.js` |  | `searchLimitedNote()`, `keyState()`, `howToAdd()` |
 | `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCE_NEUTRAL()`, `treeSeatSentence()`, `treeSourceOf()`, `TREE_TOOL_IDS`, `seatDirectory()` |
 | `council/seat-sources.js` | One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379). | `seatSourcesOf()`, `recordSeatSources()`, `judgeSourcesSection()`, `chairSourcesSection()`, `priorSourcesOpts()` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
-| `council/seat-web-search.js` | Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this | `hasHostedModel()`, `settleWebSearch()`, `webSearchLine()`, `webSearchRecord()`, `mcpWebSearch()` |
+| `council/seat-web-search.js` | Whether THIS council run's seats may search the web (#376, #375), and whether pages they cannot open may go to an | `hasHostedModel()`, `settleWebSearch()`, `webSearchLine()`, `webSearchRecord()`, `mcpWebSearch()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
-| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `describeSources()`, `plural()` |
+| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `READERS`, `describeSources()`, `plural()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
@@ -862,6 +873,11 @@ evals/
 | `pack/pack-run-fields.js` | What `pack save --from-run` may keep from a run's own documents. | `isBareTemplateName()`, `fenceRunPack()`, `DROPPED_TEMPLATE_WARNING` |
 | `pack/pack-store.js` |  | `packsDir()`, `canonicalHash()`, `resolvePackRef()`, `readPack()`, `writePack()` |
 | `pack/pack-validate.js` |  | `validatePack()`, `KIND_OPTIONS`, `KINDS` |
+| `page-reader/address-guard.js` | May an address be sent to an outside page reader (issue 377)? Not when it holds a secret or points into a private network. | `refusalFor()`, `sendable()` |
+| `page-reader/engine-start.js` | What an engine start gets for the backup page reader (issue 377): the plugin in its config, and its variables around the spawn. | `READER_VAR`, `unpreparedFolder()`, `readerIfPrepared()`, `readerPlugin()`, `readerVars()` |
+| `page-reader/hooks.js` | An outside reader behind the engine's own `webfetch` (issue 377). The before hook opens the page itself; when that fails or gives | `createHooks()` |
+| `page-reader/read-page.js` | A page's text from an outside reader (issue 377): the address guard, then one reader after the other. | `readOutside()` |
+| `page-reader/readers.js` | The two outside reading services (issue 377): one JSON-RPC `tools/call` each, in the shapes measured 2026-12-28. | `READERS`, `orderFor()` |
 | `prompts/cowork-agent-prompt.js` | Cowork Agent Prompt | `buildCoworkAgentPrompt()` |
 | `sidecar/aliases-owner-gate.js` | The refusal gate for `amicus aliases --review --owner` (#238 D8), split out | `ownerGate()`, `isSourceCheckout()`, `defaultGit()` |
 | `sidecar/aliases-owner-sink.js` | The owner-mode write path for `amicus aliases --review --owner` (#238 D8), | `commit()`, `askRulings()` |
@@ -999,7 +1015,7 @@ evals/
 | `utils/doctor-opencode-checks.js` | The two doctor rows about what Amicus's engine shares with an OpenCode on the same machine | `evaluateEngineDb()`, `evaluateOpencodeConfig()`, `rows()`, `doctorDeps()` |
 | `utils/doctor-output-budget-check.js` | #218 PR 2: the 'output-budget' doctor row. | `evaluateOutputBudget()` |
 | `utils/doctor-summary.js` | Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the | `summarizeDoctor()` |
-| `utils/doctor-web-search-check.js` | Doctor's 'web-search' row (issue 377): the service searches use now, and whether it has a key. No network, never a key. | `evaluateWebSearch()` |
+| `utils/doctor-web-search-check.js` | Doctor's 'web-search' and 'page-reader' rows (issue 377): the services in use now, and whether each has a key. No | `evaluateWebSearch()`, `evaluatePageReader()` |
 | `utils/dropped-members.js` | ONE home for the sentence that says a council preset member was not seated. | `droppedMemberWhat()`, `droppedMemberReason()`, `droppedMemberLine()` |
 | `utils/engine-db.js` | amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db. | `ENGINE_DB_NAME`, `withEngineDb()`, `engineDbRecord()`, `engineDbForResume()`, `normalizeEngineDb()` |
 | `utils/engine-ensure.js` | ensureEngine() — runtime engine self-heal at server start (report #2). | `ensureEngine()`, `_resetEnsureEngine()` |
@@ -1081,6 +1097,7 @@ evals/
 | `utils/node-version-guard.js` |  | `checkNodeVersion()`, `MIN_NODE` |
 | `utils/openrouter-credit.js` | The OpenRouter credit/limit probe, split out of api-key-validation.js to keep | `checkOpenRouterCredit()`, `checkOpenRouterBalance()`, `OPENROUTER_NO_CREDIT_WARNING`, `OPENROUTER_FREE_TIER_WARNING` |
 | `utils/output-length.js` | #218 PR 3: name the "Mode 2" death. | `OUTPUT_LENGTH_PREFIX`, `isOutputLengthDeath()`, `formatOutputLengthReason()` |
+| `utils/page-reader-setting.js` | The `pageReader` setting (issue 377): whether a page a seat cannot read goes to an outside reading service, and to | `resolvePageReader()`, `pageReaderState()`, `pageReaderNotice()`, `pageReaderOffNotice()`, `pageReaderKeyNote()` |
 | `utils/path-fence.js` | Shared realpath-containment fence. | `runDirLinkText()`, `resolveInProject()`, `fencedRunDir()`, `isRealpathContained()`, `containsOnDisk()` |
 | `utils/path-length.js` | The LENGTH rule of the text gate: a path longer than the platform can open is refused by its text, before | `limitsFor()`, `pathTextTooLong()`, `NAME_MAX` |
 | `utils/path-setup.js` |  | `ensureNodeModulesBinInPath()`, `hasOpencodeBinary()`, `opencodeRoots()` |
@@ -1118,8 +1135,8 @@ evals/
 | `utils/same-name-notice.js` | A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses. | `PROGRAM_NAMES`, `sameNamePrograms()`, `noticeSameNamePrograms()`, `_resetForTests()` |
 | `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `ensurePortAvailable()` |
-| `utils/service-key-status.js` | What to tell the user about a search service's key (issue 377), for `amicus key` and the setup window alike: whether the | `ownEnvironmentKey()`, `savedKeyNotes()`, `removedKeyNotes()`, `releasedKeyNotes()` |
-| `utils/service-keys.js` | Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search. | `SERVICE_KEYS`, `isServiceKey()`, `serviceKeyHolder()`, `serviceKeyRefusal()`, `readServiceKeyHints()` |
+| `utils/service-key-status.js` | What to tell the user about a web service's key (issue 377), for `amicus key` and the setup window alike: whether the | `ownEnvironmentKey()`, `savedKeyNotes()`, `removedKeyNotes()`, `releasedKeyNotes()` |
+| `utils/service-keys.js` | Keys for web services that are not model providers (issue 377): the user's own Parallel key, for web search and the page | `SERVICE_KEYS`, `isServiceKey()`, `serviceKeyHolder()`, `serviceKeyRefusal()`, `readServiceKeyHints()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()`, `IDLE_BACKSTOP_REASON` |
 | `utils/session-index-prune.js` |  | `listStaleSessionIndexEntries()`, `pruneStaleSessionIndexEntries()`, `evaluateSessionIndexPrune()` |
 | `utils/session-index-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionIndexTmpFiles()`, `unlinkSessionIndexTmp()`, `evaluateSessionIndexTmpSweep()` |
@@ -1129,6 +1146,7 @@ evals/
 | `utils/session-path.js` | Session path resolution. | `safeSessionDir()`, `safeSessionDirUnder()`, `sessionOwnerProject()`, `sessionOwnerAndDir()` |
 | `utils/session-status.js` | #202: render the engine's SESSION STATUS as a clause on a leg's death report. | `formatSessionStatusSuffix()`, `probeUnknown()`, `isProbeOutcome()`, `isRenderableStatus()`, `MAX_STATUS_MESSAGE_CHARS` |
 | `utils/shared-server.js` |  | `SharedServerManager()` |
+| `utils/sources-record.js` | The shape of a `sources` record: its page rows, the page reader's marks (issue 377) and the check of one read back from | `SEEN`, `MEDIA_TYPE`, `READERS`, `parsed()`, `cleaned()` |
 | `utils/spend-ledger.js` |  | `appendSpend()`, `readSpendRows()`, `SPEND_LEDGER_FILE`, `SPEND_LEDGER_SCHEMA_VERSION` |
 | `utils/start-helpers.js` | Start Command Helpers | `resolveLaunchModel()`, `deriveAlias()`, `maybeOfferProviderDefaults()` |
 | `utils/test-write-guard.js` | Inside a test run, refuse a write into the REAL user's amicus folders that the process record | `realDefaultFolders()`, `isTestWriteToRealUserFolder()` |

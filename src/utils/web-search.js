@@ -24,9 +24,9 @@ const PROBLEMS = Object.freeze({
   configValue: `${WEB_SEARCH_CONFIG_KEY} in the amicus config must be "parallel", "exa" or "off"`,
 });
 
-/** The variable the engine reads each service's key from. */
-const SERVICE_KEY_VARS = Object.freeze({ parallel: 'PARALLEL_API_KEY', exa: 'EXA_API_KEY' });
-const SERVICE_NAMES = Object.freeze({ parallel: 'Parallel', exa: 'Exa' });
+/** The variable each service's key is read from. Firecrawl is the page reader's alone: `webSearch` does not take it. */
+const SERVICE_KEY_VARS = Object.freeze({ parallel: 'PARALLEL_API_KEY', exa: 'EXA_API_KEY', firecrawl: 'FIRECRAWL_API_KEY' });
+const KEY_NAMES = Object.freeze({ parallel: 'a Parallel search key', exa: 'an Exa search key', firecrawl: 'a Firecrawl key' });
 
 /** What the engine needs for each service. */
 const SERVICE_VARS = Object.freeze({
@@ -54,7 +54,7 @@ function keyHolder(providers, service) {
 
 /** Why no search key can be saved or removed there. @param {string} service @param {string} id the provider keyHolder found @returns {string} */
 function heldKeyProblem(service, id) {
-  return `local provider '${id}' already keeps its own key under ${SERVICE_KEY_VARS[service]}, the name a ${SERVICE_NAMES[service]} search key needs. ` +
+  return `local provider '${id}' already keeps its own key under ${SERVICE_KEY_VARS[service]}, the name ${KEY_NAMES[service]} needs. ` +
     `To free it, run: amicus key ${id} --remove, then: amicus key ${id} <its key>. Or remove the provider: amicus provider remove ${id}`;
 }
 
@@ -122,14 +122,20 @@ function readAmicusConfig({ configPath, fs = realFs } = {}) {
   return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? answer(parsed) : answer(null, PROBLEMS.configUnreadable);
 }
 
-/** @returns {object|null} the resolution the config decides, or null when it says nothing */
-function configChoice(parsed) {
+/** @param {object|null} parsed the config @param {string} key @returns {{set: boolean, value?: *}} a text value trimmed and lower-cased */
+function settingValue(parsed, key) {
   // Any spelling of the key counts: a mistyped off switch must not send anything. The exact one decides.
   // Named mutant "EXACTKEYONLY": drop the case-blind match; reddens "the key spelled ... counts as the setting".
-  const spelled = Object.keys(parsed).filter((k) => k.toLowerCase() === WEB_SEARCH_CONFIG_KEY.toLowerCase());
-  if (spelled.length === 0) { return null; }
-  const raw = parsed[spelled.includes(WEB_SEARCH_CONFIG_KEY) ? WEB_SEARCH_CONFIG_KEY : spelled[0]];
-  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : raw;
+  const spelled = Object.keys(parsed || {}).filter((k) => k.toLowerCase() === key.toLowerCase());
+  if (spelled.length === 0) { return { set: false }; }
+  const raw = parsed[spelled.includes(key) ? key : spelled[0]];
+  return { set: true, value: typeof raw === 'string' ? raw.trim().toLowerCase() : raw };
+}
+
+/** @returns {object|null} the resolution the config decides, or null when it says nothing */
+function configChoice(parsed) {
+  const { set, value } = settingValue(parsed, WEB_SEARCH_CONFIG_KEY);
+  if (!set) { return null; }
   if (value === false || value === 'off') { return off('config'); }
   if (value === 'parallel' || value === 'exa') {
     return { service: value, source: 'config', vars: { ...SERVICE_VARS[value] }, problem: null };
@@ -140,12 +146,12 @@ function configChoice(parsed) {
 
 /**
  * Never throws.
- * @param {{env?: object, configPath?: string, fs?: object}} [deps]
+ * @param {{env?: object, configPath?: string, fs?: object, read?: object}} [deps] `read`: a readAmicusConfig answer the caller already has
  * @returns {{service: 'parallel'|'exa'|null, source: 'config'|'env'|'default',
  *   vars: Object<string,string>, problem: string|null}} `vars` go around the engine spawn
  */
-function resolveWebSearch({ env = process.env, configPath, fs } = {}) {
-  const { config, problem } = readAmicusConfig({ configPath, fs });
+function resolveWebSearch({ env = process.env, configPath, fs, read } = {}) {
+  const { config, problem } = read || readAmicusConfig({ configPath, fs });
   if (problem) { return off('config', problem); }
   const fromConfig = config && configChoice(config);
   if (fromConfig) { return fromConfig; }
@@ -234,6 +240,6 @@ function webSearchRefusal(resolved, configPath) {
 
 module.exports = {
   WEB_SEARCH_CONFIG_KEY, SERVICE_KEY_VARS, resolveWebSearch, agentsMaySearch, withWebSearchVars,
-  readAmicusConfig, serviceOfVar, keyHolder, heldKeyProblem, heldKeyVars, engineKeyName, keyLinesOf,
+  settingValue, readAmicusConfig, serviceOfVar, keyHolder, heldKeyProblem, heldKeyVars, engineKeyName, keyLinesOf,
   webSearchNotice, webSearchOffNotice, webSearchRefusal, webSearchKeyNote, offReason,
 };

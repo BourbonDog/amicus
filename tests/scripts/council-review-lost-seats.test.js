@@ -41,7 +41,8 @@
  *   LEFTEDGE (a (?<![A-Za-z0-9]) before every bare key) → "every shape, in every carrier …" and "a key glued
  *     to a letter …". NOTAILTEST (no key-material test on the loose prefixes) → "every shape … no ordinary
  *     string changes" and "a loose prefix needs key material …". FLOORLOW (16 not 40 on the new shapes) →
- *     the same two. SHAPEDROPPED (the gsk_ or the xai- line) → seven tests incl. "13 seats in one run …".
+ *     the same two. FCDROPPED (the fc- line) → the pinned literal, the corpus, two-per-line and 13-seats tests.
+ *     EXAMPLEDROPPED (a KEYS entry) → "every key shape in SECRET_PATTERNS has an example …". SHAPEDROPPED (the gsk_ or the xai- line) → seven tests incl. "13 seats in one run …".
  *   CAUSEBEFOREREDACT (redact after the cap's cps) → "the cap cuts AFTER redaction …", "redaction runs
  *     before the cap …", "every safeguard holds …". STRIPAFTERREDACT / STRIPDROPPED → "a key split by a
  *     zero-width character …" and "redaction runs before the cap, and zero-width … stripped first".
@@ -52,6 +53,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const { scanForSecrets } = require('../../scripts/check-secrets');
+const { SECRET_PATTERNS } = require('../../src/utils/secret-patterns');
 const { deriveSeatLoss } = require('../../src/council/verdict-seat-loss');
 
 const WF = path.join(__dirname, '..', '..', '.github', 'workflows', 'council-review.yml');
@@ -206,10 +208,12 @@ describe('B-CI-11 — the lost-seat program (harvested, run with node)', () => {
       String.raw`['sk-admin-', /sk-admin-[A-Za-z0-9_-]{40,}/g],`,
       String.raw`['xai-', /xai-[A-Za-z0-9_-]{40,}/g],`,
       String.raw`['gsk_', /gsk_[A-Za-z0-9_-]{40,}/g],`,
+      String.raw`['tvly-', /tvly-[A-Za-z0-9_-]{20,}/g],`,
+      String.raw`['fc-', /(?:(?<![a-z0-9])|(?<=%(?:25){0,3}[0-9A-Fa-f]{2}|(?<!\\)(?:\\\\)*\\(?:[bfnt]|u[0-9A-Fa-f]{4})|\[[0-9;]{0,20}m))fc-[A-Za-z0-9]{20,}/g],`,
       '];',
       '// The LOOSE prefixes are redacted only when the text after the prefix looks like key',
       '// material, so a hyphenated word that merely contains one ("de" + "sk-or-" + "chair") stays a word.',
-      "const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);",
+      "const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_', 'tvly-', 'fc-']);",
       String.raw`const looksLikeKeyMaterial = (tail) => (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))`,
       String.raw`|| (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));`,
       'const redactKeys = (text) => {',
@@ -315,11 +319,22 @@ const KEYS = {
   'sk-admin-': 'sk-' + 'admin-' + T8.repeat(5),
   'xai-': 'xai' + '-' + T8.repeat(5),
   gsk_: 'gsk' + '_' + T8.repeat(5),
+  'tvly-': 'tvly' + '-dev-' + T8.repeat(4),
+  'fc-': 'fc' + '-' + T8.repeat(4),
 };
+const ESC = String.fromCharCode(27);
+// `fc-` also ends ordinary ids (rfc-, bfc-), so it alone is not matched after a small letter or a digit,
+// unless that ends a percent or JSON escape or a colour code (src/utils/secret-patterns.js).
+const FC_CARRIED = ['q%3d', ' %20', ' %253d', 'a\\n', 'q\\u003d', `${ESC}[31m`, `${ESC}[m`].map((before) => `${before}${KEYS['fc-']}`);
+const HEX32 = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 const UUID = '123e4567-e89b-12d3-a456-426614174000';
-const carriers = (k) => [k, `before ${k} after`, `error: ${k}`, `key%3D${k}`, `Bearer${k}`,
+const glued = (shape, k) => (shape === 'fc-' ? `Bearer ${k}` : `Bearer${k}`);
+const carriers = (shape, k) => [k, `before ${k} after`, `error: ${k}`, `key%3D${k}`, glued(shape, k),
   JSON.stringify({ error: { message: `bad key ${k}` } }), JSON.stringify(JSON.stringify({ key: k })), `${k} and ${k}`];
-const KEY_CORPUS = Object.entries(KEYS).flatMap(([shape, k]) => carriers(k).map((s) => ({ shape, s, k })));
+const KEY_CORPUS = [
+  ...Object.entries(KEYS).flatMap(([shape, k]) => carriers(shape, k).map((s) => ({ shape, s, k }))),
+  ...FC_CARRIED.map((s) => ({ shape: 'fc-', s, k: KEYS['fc-'] })),
+];
 // Built from parts: several of these words are themselves flagged by the commit-time scanner as literals.
 const NON_KEYS = [
   'de' + 'sk-' + 'or-chair', 'ma' + 'sk-' + 'or-reveal', 'di' + 'sk-' + 'ant-farm', 'ta' + 'sk-' + 'proj-planning-and-scoping-doc',
@@ -327,6 +342,11 @@ const NON_KEYS = [
   'sk-' + 'svcacct-' + UUID, 'sk-' + 'admin-' + UUID, 'xai' + '-' + UUID, 'gsk' + '_' + UUID,
   'https://openrouter.ai/docs/keys/overview', 'https://example.com/a/b?x=1&y=2', 'can only afford 56097',
   'xai' + '-' + 'grok-2-latest', 'gsk' + '_' + 'abc123', 'sk-' + 'admin-' + 'panel', 'sk-' + 'svcacct-' + 'ci-bot',
+  'fc' + '-0', 'tvly' + '-python 0.7.1', 'tvly' + '-search-integration-notes-2026-edition-v2', 'rfc-2119-and-friends',
+  `r${'fc'}-${HEX32}a1b2c3d4`, `Bearer${KEYS['fc-']}`,
+  '3f2a1b' + 'fc-58cc-4372-a567-0e02b2c3d479', 'f47ac10b-58cc-43' + 'fc-a567-0e02b2c3d479', // a UUID with "fc-" in it
+  '00-4bf92f3577b34da6a3ce929d0e0e47' + 'fc-00f067aa0ba902b7-01',                           // a trace header with "fc-" in it
+  `C:\\w\\r${'fc'}-${HEX32}\\src`,                                                          // where the backslash is no escape
 ];
 
 const repoRedactor = (() => {
@@ -341,10 +361,17 @@ const repoRedactor = (() => {
 
 describe('key shapes — the workflow redaction against the pinned decision table', () => {
   const redact = workflowRedactor();
+  test('every key shape in SECRET_PATTERNS has an example here that its own pattern matches', () => {
+    const shapes = SECRET_PATTERNS.filter((p) => p.kind === 'key');
+    const missing = shapes.filter((p) => !new RegExp(p.regex.source).test(KEYS[p.name] || ''));
+    expect(missing.map((p) => p.name)).toEqual([]);
+    expect(Object.keys(KEYS).sort()).toEqual(shapes.map((p) => p.name).sort());
+  });
+
   test('every shape, in every carrier, is redacted; no ordinary string changes', () => {
     const leaked = KEY_CORPUS.filter(({ s, k }) => redact(s).includes(k) || !redact(s).includes('<redacted>'));
     expect(leaked.map((l) => l.s)).toEqual([]);
-    expect(KEY_CORPUS).toHaveLength(Object.keys(KEYS).length * 8);
+    expect(KEY_CORPUS).toHaveLength(Object.keys(KEYS).length * 8 + FC_CARRIED.length);
     const altered = NON_KEYS.filter((s) => redact(s) !== s);
     expect(altered).toEqual([]);
   });
@@ -353,8 +380,11 @@ describe('key shapes — the workflow redaction against the pinned decision tabl
     expect(redact(`${KEYS['xai-']} and ${KEYS.gsk_}`)).toBe('<redacted> and <redacted>');
   });
 
-  test('a key glued to a letter is redacted: there is no left edge', () => {
-    for (const k of Object.values(KEYS)) { expect(redact(`key%3D${k}`)).toBe('key%3D<redacted>'); expect(redact(`Bearer${k}`)).toBe('Bearer<redacted>'); }
+  test('a key glued to a letter is redacted: there is no left edge (except on fc-)', () => {
+    for (const [shape, k] of Object.entries(KEYS)) {
+      expect(redact(`key%3D${k}`)).toBe('key%3D<redacted>');
+      expect(redact(`Bearer${k}`)).toBe(shape === 'fc-' ? `Bearer${k}` : 'Bearer<redacted>');
+    }
   });
 
   test('a loose prefix needs key material after it; the four new shapes need 40 characters', () => {

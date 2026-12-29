@@ -17,13 +17,27 @@ function reasonFor(service, hasKey) {
 }
 
 /**
- * How to add a key. With a local provider named `parallel` the command is about that provider, and would save the key as its own.
+ * Whether a service's key is in use. A local provider can keep its own key under that name (`held`): the engine never
+ * gets it as that service's key, and none can be saved then.
+ * Named mutant "LIMITEDPROVIDERKEY": `held = false`; reddens tests/council/search-limited-note.test.js "a local provider's key under the name ...".
+ * @param {'parallel'|'firecrawl'} id @param {object} env @returns {{held: boolean, hasKey: boolean}}
+ */
+function keyState(id, env) {
+  const { SERVICE_KEYS, serviceKeyHolder } = require('../utils/service-keys');
+  const held = Boolean(serviceKeyHolder(id));
+  return { held, hasKey: Boolean((env[SERVICE_KEYS[id].envVar] || '').trim()) && !held };
+}
+
+const KEYS_AT = { parallel: 'platform.parallel.ai', firecrawl: 'https://www.firecrawl.dev/app/api-keys' };
+
+/**
+ * How to add a key. With a local provider of the service's name the command is about that provider, and would save the key as its own.
  * Named mutant "LIMITEDPROVIDERNAMED": the command always; reddens tests/council/search-limited-note.test.js "a local provider named parallel ...".
  */
-function howToAdd() {
-  const where = require('../utils/local-providers').isLocalProvider('parallel')
-    ? '`amicus setup`, under "Web search (optional)"' : '`amicus key parallel <key>`'; // in backticks, or Markdown hides <key> in the report
-  return `${where}, with a key from platform.parallel.ai`;
+function howToAdd(id) {
+  const where = require('../utils/local-providers').isLocalProvider(id)
+    ? '`amicus setup`, under "Web search and page reader (optional)"' : `\`amicus key ${id} <key>\``; // in backticks, or Markdown hides <key> in the report
+  return `${where}, with a key from ${KEYS_AT[id]}`;
 }
 
 /**
@@ -37,18 +51,15 @@ function searchLimitedNote(o, env = process.env) {
   // The run's own service, as run.json records it: the setting may have changed since. Named mutant "LIMITEDFRESHSETTING":
   // `require('../utils/web-search').resolveWebSearch().service`; reddens tests/council/search-limited-note.test.js "service "exa": the count and the reason, no key advice".
   const { webSearch: service } = webSearchRecord(o);
-  // A local provider can keep its own key under that name: the engine never gets it as a search key, and no search key can be saved then.
-  // Named mutant "LIMITEDPROVIDERKEY": `held = false`; reddens tests/council/search-limited-note.test.js "a local provider's key under the name ...".
-  const held = service === 'parallel' && Boolean(require('../utils/service-keys').serviceKeyHolder(service));
-  const hasKey = Boolean((env.PARALLEL_API_KEY || '').trim()) && !held;
+  const { held, hasKey } = service === 'parallel' ? keyState(service, env) : { held: false, hasKey: false };
   return { kind: 'info', channel: 'web-search-limited',
     what: `${plural(limited, 'web search was', 'web searches were')} refused for too many requests`,
     why: reasonFor(service, hasKey),
     effect: 'The seats worked without those results',
     // amicus offers no Exa key.
     // Named mutant "LIMITEDKEYADVICE": drop `&& !hasKey`; reddens tests/council/search-limited-note.test.js "Parallel with a key: the account's limit, no command, nothing of the key".
-    ...(service === 'parallel' && !hasKey && !held && { remedy: howToAdd() }),
+    ...(service === 'parallel' && !hasKey && !held && { remedy: howToAdd(service) }),
     data: { limited, ...(service && { service }) } };
 }
 
-module.exports = { searchLimitedNote };
+module.exports = { searchLimitedNote, keyState, howToAdd };

@@ -34,6 +34,7 @@
     "intent": { "const": "task", "description": "Written only on a task run; a review run has no intent key." },
     "seatTools": { "type": "array", "items": { "type": "string" }, "description": "Emit-when-non-empty (src/council/run.js)." },
     "webSearch": { "enum": ["parallel", "exa"], "description": "The web search service the seats could use. Present only when a seat has the websearch tool (src/council/seat-web-search.js)." },
+    "pageReader": { "enum": ["auto", "parallel", "firecrawl"], "description": "The page reader setting of the run: which outside services may be sent the address of a page a seat could not read. Present only when it is on and a seat has the webfetch tool (src/council/seat-web-search.js)." },
     "agentOverride": { "type": "string", "description": "Emit-when-set (src/council/run.js)." },
     "bench": { "type": "array", "items": { "type": "string" } },
     "chair": { "type": "string" },
@@ -175,6 +176,7 @@
         "required": ["seat", "searches", "pages", "cited"],
         "properties": {
           "seat": { "type": "string", "minLength": 1 },
+          "readerLimited": { "type": "object", "minProperties": 1, "additionalProperties": false, "properties": { "parallel": { "type": "integer", "minimum": 1 }, "firecrawl": { "type": "integer", "minimum": 1 } }, "description": "Calls in which that outside page reader refused for too many requests; absent when none did." },
           "searches": { "type": "object", "required": ["ok", "failed"], "properties": { "ok": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 }, "limited": { "type": "integer", "minimum": 1, "description": "How many of the failed searches were refused for too many requests; absent when none was." } } },
           "pages": {
             "type": "array",
@@ -187,7 +189,9 @@
                 "chars": { "type": "integer", "minimum": 0, "description": "Opened only, and absent when the length is not known." },
                 "truncated": { "const": true, "description": "Opened only: the page was too long to pass on whole." },
                 "type": { "type": "string", "description": "Opened only: the media type, when known." },
-                "code": { "type": "integer", "minimum": 0, "description": "Failed only: the HTTP status, when there was one." }
+                "code": { "type": "integer", "minimum": 0, "description": "Failed only: the HTTP status, when there was one." },
+                "by": { "enum": ["webfetch", "parallel", "firecrawl"], "description": "Opened only, when the page reader ran: what read the page (issue 377)." },
+                "tried": { "const": true, "description": "Failed only: the page reader was asked for the page, or did not send its address (issue 377)." }
               }
             }
           },

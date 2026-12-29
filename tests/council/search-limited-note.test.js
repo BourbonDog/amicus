@@ -48,7 +48,7 @@ test('a local provider\'s key under the name is no Parallel key: the reason of a
 test('a local provider named parallel, with its key elsewhere: the setup window, not the command', () => {
   const parallel = { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', flavor: 'vllm', apiKeyEnv: 'LAB_API_KEY' };
   withProviders({ parallel }, () => {
-    expect(line(run('parallel', row(2)))).toMatch(/ Try: `amicus setup`, under "Web search \(optional\)", with a key from platform\.parallel\.ai\.\n$/);
+    expect(line(run('parallel', row(2)))).toMatch(/ Try: `amicus setup`, under "Web search and page reader \(optional\)", with a key from platform\.parallel\.ai\.\n$/);
     expect(line(run('parallel', row(2)), { PARALLEL_API_KEY: KEY })).not.toMatch(/Try:/);
   });
 });

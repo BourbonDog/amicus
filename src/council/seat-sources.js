@@ -32,13 +32,14 @@ function seatSourcesOf(o, reviews) {
     // A leg also records what a file it read showed. Named mutant "SOURCESFILEROW": drop this line; reddens tests/council/seat-sources.test.js
     // "a record with no search and no page is a row only when a web tool was offered".
     if (!offered && sources && !sources.pages.length && sources.searches.ok + sources.searches.failed === 0) { return null; }
-    return sources && { seat: displayName(r.seat) || r.model, searches: sources.searches, pages: sources.pages, cited: sources.cited };
+    const { searches, pages, cited, readerLimited } = sources || {};
+    return sources && { seat: displayName(r.seat) || r.model, searches, pages, cited, ...(readerLimited && { readerLimited }) };
   });
 }
 
 /**
  * Sets `o.sources` (with its empty places: the judges' letters go by position), checkpoints the rows, when there is one, and
- * says once in `degrade`, the run's sink, that searches were refused for too many requests.
+ * says once in `degrade`, the run's sink, that searches were refused for too many requests, and once what the page reader did.
  */
 function recordSeatSources(o, reviews, degrade) {
   // `reviews` as Stage 1 returned them: a healed seat's comes last, and the letters follow that order. Named mutant "SOURCESBENCHORDER":
@@ -49,6 +50,8 @@ function recordSeatSources(o, reviews, degrade) {
   // Named mutant "LIMITEDNOTESILENT": drop the next two lines; reddens tests/council/sources-end-to-end.test.js "one note for the whole run, on stderr and in both records; the exit code stays".
   const limited = require('./search-limited-note').searchLimitedNote(o);
   if (limited) { degrade.note(limited); }
+  const reader = require('./page-reader-note').pageReaderNote(o);
+  if (reader) { degrade.note(reader); }
 }
 
 /** Named mutant "SOURCESUNCAPPED": `return items.join('; ');`; reddens tests/council/seat-sources.test.js "40 addresses in a list are all shown; of 42, 40 and a count". */

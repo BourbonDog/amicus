@@ -258,6 +258,14 @@ describe('summarizeSources', () => {
     const parts = [page('https://a.org/x', ''), page('https://a.org/x', FULL)];
     expect(summarizeSources({ toolCalls: calls(...parts), text: '' }).pages[0].chars).toBe(5200);
   });
+  test('opened by itself and through a page reader, in either order: the reader is named, whichever text is longer', () => {
+    const own = page('https://a.org/x', FULL);
+    const read = page('https://a.org/x', 'Read');
+    read.state = { ...read.state, metadata: { ...read.state.metadata, readBy: 'parallel' } };
+    for (const parts of [[own, read], [read, own], [notFound('https://a.org/x'), read, own, notFound('https://a.org/x')]]) {
+      expect(summarizeSources({ toolCalls: calls(...parts), text: '' }).pages).toEqual([expect.objectContaining({ status: 'opened', chars: 4, by: 'parallel' })]);
+    }
+  });
   test('a redirect: A opened, B cited is none; elsewhere when A shows B', () => {
     expect(seen([page('https://a.org/old', FULL)], 'https://a.org/new')).toEqual(['none']);
     expect(seen([page('https://a.org/old', 'Moved to https://a.org/new')], 'https://a.org/new')).toEqual(['elsewhere']);
@@ -448,5 +456,69 @@ describe('sanitizeSources', () => {
     const x = good();
     spoil(x);
     expect(sanitizeSources(x)).toBeNull();
+  });
+});
+
+// Issue 377: what the page reader's plugin leaves on a finished webfetch (metadata) and on a failed one (the error's text).
+describe('the page reader\'s marks', () => {
+  const read = (url, readBy, more = {}) => page(url, 'word '.repeat(200), 'text/markdown', { truncated: false, readBy, ...more });
+  const refused = (url, reader) => failedPage(url, `StatusCode: non 2xx status code (403 GET ${url}); page reader: ${reader}`);
+  const BOTH = 'Firecrawl: refused for too many requests; Parallel: the page answered 404';
+
+  test.each(['webfetch', 'parallel', 'firecrawl'])('readBy %p: on the call and on its page row', (by) => {
+    expect(callOutcome(read('https://a.org/x', by))).toMatchObject({ status: 'opened', by });
+    expect(summarizeSources({ toolCalls: calls(read('https://a.org/x', by)), text: '' }).pages)
+      .toEqual([{ url: 'https://a.org/x', status: 'opened', chars: 1000, type: 'text/markdown', by }]);
+  });
+  test.each([['tavily'], [1], [null], ['']])('readBy %p is no mark', (by) => {
+    expect(callOutcome(read('https://a.org/x', by))).not.toHaveProperty('by');
+  });
+  // Named mutant "READERCODEFROMREADER": read the code from the whole error; reddens this.
+  test('a failed page\'s code is the engine\'s, never the reader\'s', () => {
+    const own = failedPage('https://a.org/x', 'Transport error; page reader: Parallel: said (404 GET it)');
+    expect(callOutcome(own)).not.toHaveProperty('code');
+    const unsent = failedPage('https://a.org/x', 'Transport error; not sent to a page reader: it answered (401 GET x)');
+    expect(callOutcome(unsent)).not.toHaveProperty('code');
+    expect(callOutcome(refused('https://a.org/x', BOTH)).code).toBe(403);
+  });
+  test('refusals: counted per reader over the calls, from the metadata and from a failed page\'s error', () => {
+    const toolCalls = calls(read('https://a.org/1', 'parallel', { readerLimited: ['firecrawl', 'tavily', 'firecrawl'] }),
+      refused('https://a.org/2', BOTH), refused('https://a.org/3', 'Parallel: refused for too many requests; Firecrawl: refused for too many requests'));
+    expect(summarizeSources({ toolCalls, text: '' }).readerLimited).toEqual({ parallel: 1, firecrawl: 3 });
+  });
+  // An opened page says it with `by`. A failed one has no metadata, only the words after the engine's own.
+  test('a failed page the reader was asked for, or refused to send: tried, on the call and on its page row', () => {
+    const unsent = failedPage('https://a.org/x', 'Transport error (GET https://a.org/x); not sent to a page reader: the address is private or local');
+    for (const part of [refused('https://a.org/x', BOTH), unsent]) {
+      expect(callOutcome(part).tried).toBe(true);
+      expect(summarizeSources({ toolCalls: calls(part), text: '' }).pages[0]).toMatchObject({ status: 'failed', tried: true });
+    }
+    for (const part of [notFound('https://a.org/x'), read('https://a.org/x', 'parallel')]) {
+      expect(callOutcome(part)).not.toHaveProperty('tried');
+      expect(summarizeSources({ toolCalls: calls(part), text: '' }).pages[0]).not.toHaveProperty('tried');
+    }
+  });
+  test('the words in the engine\'s part of an error are not a refusal', () => {
+    const part = failedPage('https://a.org/x', 'Firecrawl: refused for too many requests');
+    expect(summarizeSources({ toolCalls: calls(part), text: '' })).not.toHaveProperty('readerLimited');
+  });
+  // The reader off: the record is, key for key, what it was before the page reader.
+  test('no marks: not one new key', () => {
+    const parts = [page('https://a.org/x', 'word '.repeat(200)), notFound('https://a.org/y')];
+    expect(JSON.stringify(summarizeSources({ toolCalls: calls(...parts), text: '' }))).toBe(JSON.stringify({ searches: { ok: 0, failed: 0 },
+      pages: [{ url: 'https://a.org/x', status: 'opened', chars: 1000, type: 'text/html' }, { url: 'https://a.org/y', status: 'failed', code: 404 }], cited: [] }));
+  });
+  test('sanitizeSources keeps good marks; a bad one goes, the record stays', () => {
+    const base = { searches: { ok: 0, failed: 0 }, pages: [{ url: 'https://a.org/x', status: 'opened', by: 'firecrawl' }], cited: [] };
+    expect(sanitizeSources({ ...base, readerLimited: { parallel: 2, firecrawl: 1 } })).toEqual({ ...base, readerLimited: { parallel: 2, firecrawl: 1 } });
+    expect(sanitizeSources({ ...base, readerLimited: { parallel: 0, firecrawl: '1', tavily: 3 } })).toStrictEqual(base);
+    for (const readerLimited of [null, 'x', [], {}]) { expect(sanitizeSources({ ...base, readerLimited })).toStrictEqual(base); }
+    for (const by of ['tavily', 1, null]) {
+      expect(sanitizeSources({ ...base, pages: [{ ...base.pages[0], by }] }).pages).toStrictEqual([{ url: 'https://a.org/x', status: 'opened' }]);
+    }
+    const lost = { url: 'https://a.org/y', status: 'failed', code: 404 };
+    expect(sanitizeSources({ ...base, pages: [{ ...lost, tried: true }] }).pages).toStrictEqual([{ ...lost, tried: true }]);
+    for (const tried of [false, 'yes', 1, null]) { expect(sanitizeSources({ ...base, pages: [{ ...lost, tried }] }).pages).toStrictEqual([lost]); }
+    expect(sanitizeSources({ ...base, pages: [{ ...base.pages[0], tried: true }] }).pages).toStrictEqual(base.pages);
   });
 });
