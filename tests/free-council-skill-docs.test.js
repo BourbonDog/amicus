@@ -10,7 +10,7 @@ describe('second-opinion free-council docs', () => {
     expect(s).toMatch(/free council|free-tier|councils\.free/i);
     expect(s).toMatch(/privacy|data-sharing/i);
   });
-  it('MODEL-NOTES.md has a free-tier section', () => {
+  it('MODEL-NOTES.md says what limits free-tier models', () => {
     const s = read('skills/second-opinion/MODEL-NOTES.md');
     expect(s).toMatch(/free[- ]tier/i);
     expect(s).toMatch(/rate.?limit/i);

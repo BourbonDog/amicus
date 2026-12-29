@@ -3,30 +3,66 @@ const fs = require('fs');
 const path = require('path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf-8');
 
-describe('shipped MODEL-NOTES carries runs 4-7 durable lessons (A10)', () => {
+describe('the shipped model notes are one page of measured facts (issue 380)', () => {
   const notes = read('skills/second-opinion/MODEL-NOTES.md');
-  it.each(['### Grok', '### Kimi', '### Mistral', '### Claude'])('has section %s', h => {
-    expect(notes).toContain(h);
+  const bullets = notes.split('\n').filter(line => line.startsWith('- '));
+
+  it('starts with the marker the installer looks for', () => {
+    expect(notes.startsWith('<!-- amicus-shipped-notes')).toBe(true);
   });
-  it('carries the three new global rules', () => {
-    expect(notes).toMatch(/PowerShell/);
-    expect(notes).toMatch(/current date/i);
-    expect(notes).toMatch(/80k\+|long agentic read/i);
+  it('is at most 4,500 characters', () => {
+    expect(notes.length).toBeLessThanOrEqual(4500);
   });
-  it('stays WS-3: no hand-maintained reliability table, budget gate in code', () => {
+  it('names every model by its full vendor/model id', () => {
+    const fullId = /`[a-z0-9-]+\/[a-z0-9.-]+`/g;
+    const family = /kimi|glm|qwen|gemini|gpt|deepseek|grok|mistral|minimax|claude|haiku|opus|sonnet|muse|inkling/i;
+    expect(bullets.filter(b => b.match(fullId)).length).toBeGreaterThan(5);
+    expect(bullets.filter(b => family.test(b.replace(fullId, '')))).toEqual([]);
+  });
+  it('holds the briefing sentence and the two rules for any council', () => {
+    expect(notes).toContain('"This is your only turn. Your complete review must be in this response. '
+      + 'If you run low on room, stop reading and write it from what you have."');
+    expect(notes).toContain('Agreement is not proof');
+    expect(notes).toMatch(/Free-tier models/);
+  });
+  it('dropped the old rules and the changelog', () => {
+    expect(notes).not.toMatch(/Global operating rules|Lessons changelog|Per-model notes|NO_OUTPUT_BACKSTOP/);
+  });
+  it('stays WS-3: reliability numbers come from the ledger, not from a table here', () => {
     expect(notes).not.toMatch(/\| model \| runs \| avg street-cred/);
     expect(notes).toMatch(/amicus council stats/);
-    expect(notes).toMatch(/--no-cost-gate/);
   });
-  it('publishing.md gained the fold-back release checklist', () => {
+});
+
+describe('the texts that describe the model notes (issue 380)', () => {
+  const skill = read('skills/second-opinion/SKILL.md');
+  const stage6 = skill.slice(skill.indexOf('### Stage 6'), skill.indexOf('## Key mechanics'));
+
+  it('SKILL.md has both files read before a launch', () => {
+    const start = skill.indexOf('**Before launching any model');
+    const para = skill.slice(start, skill.indexOf('**Transport rule', start));
+    expect(para).toContain('`MODEL-NOTES.md`');
+    expect(para).toContain('`model-notes.md`');
+    expect(para).toContain('AMICUS_CONFIG_DIR');
+  });
+  it('Stage 6 starts from the lessons of the run and writes only the user\'s file', () => {
+    expect(stage6).toContain('`lessons`');
+    expect(stage6).toContain('`notesFile`');
+    expect(stage6).toMatch(/never edit the shipped page/i);
+    expect(stage6).toMatch(/model ID, the date and the number of runs/);
+    expect(stage6).toContain('_tmp-proposed-model-notes-update.md');
+    expect(stage6).toMatch(/explicit approval/i);
+  });
+  it.each(['SKILL.md', 'COUNCIL-DESIGN.md', 'MANUAL-ORCHESTRATION.md'])('%s no longer calls the shipped page the user\'s file', f => {
+    expect(read(`skills/second-opinion/${f}`)).not.toMatch(/installed only if missing|never overwrit|machine-local|Stage-6 MODEL-NOTES/i);
+  });
+  it('publishing.md compares the user\'s notes with the page at release time', () => {
     const pub = read('docs/publishing.md');
     expect(pub).toMatch(/## Release checklist/);
-    expect(pub).toMatch(/MODEL-NOTES fold-back/);
+    const step1 = pub.split('\n').find(line => line.startsWith('1. **Model notes'));
+    expect(step1).toContain('~/.config/amicus/model-notes.md');
+    expect(step1).toContain('4,500 characters');
+    expect(step1).toMatch(/council-review/);
     expect(pub).toMatch(/plugin\.json/);
-  });
-  it('SKILL.md names the machine-local/shipped split', () => {
-    const s = read('skills/second-opinion/SKILL.md');
-    expect(s).toMatch(/installed only if missing|never overwrite/i);
-    expect(s).toMatch(/docs\/publishing\.md/);
   });
 });

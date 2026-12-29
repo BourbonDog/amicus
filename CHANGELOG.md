@@ -11,6 +11,12 @@ All notable changes to Amicus are documented here. Format follows
   council skill's `MODEL-NOTES.md`. If you had edited it, it is first copied to `model-notes.md` in the amicus config
   folder (`~/.config/amicus` by default), and the install prints where. Upgrades never change that file. If the copy
   cannot be made, your file is left as it was and the install warns you. (#380)
+- **The shipped model notes are one page.** `MODEL-NOTES.md` now holds only what was measured about named models on
+  councils. The general rules, the older notes and the changelog are gone from it. (#380)
+- **The council skill reads both files and writes only yours.** Before a launch it reads the shipped page and your own
+  notes. A lesson you approve after a run goes to `model-notes.md` in the config folder, never to the shipped page. (#380)
+- **`docs/troubleshooting.md` has two new entries,** for a council started from an MCP server that was upgraded on disk,
+  and for a model that refuses to work under `--agent Plan`. (#380)
 
 ## [4.25.0] - 2026-12-29
 

@@ -2137,9 +2137,8 @@ fallback promotion launches `aliases[0]`.
 | `aliases` | Every alias (row-level `model` value) observed for this group, most recently observed first (v4.7). `aliases[0]` is the launch-preferred name. |
 | `legacy` | `true` when every row in the group lacks `resolvedModel` — alias-keyed history from before resolved-id segmentation, or leg-less rows whose resolution is unknowable (v4.7). Omitted (not `false`) when the group has any resolved rows. |
 
-This is the data source the `second-opinion` skill's Stage 0 model recommendations and the
-`MODEL-NOTES.md` quantitative table both read — **never hand-edit reliability numbers there**;
-they come from here.
+This is the source of the reliability numbers that the `second-opinion` skill's Stage 0 model
+recommendations use. The model notes hold no such numbers: **do not copy them there**.
 
 ---
 

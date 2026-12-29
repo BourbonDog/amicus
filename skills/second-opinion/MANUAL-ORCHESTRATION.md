@@ -77,7 +77,7 @@ Save each leg's full output (prose + findings block) to the run folder as `revie
 2. If still malformed, retry **once more** (cap = **2** re-prompts total).
 3. If still malformed after 2 retries, mark the review `unstructured` and hand-parse its prose into the schema. The review proceeds — never dropped for a formatting miss.
 
-Record per-model **conformance** (`clean` | `repaired` | `unstructured`, or `none` for a leg that produced nothing to check) for inclusion in the tally input's `runStats` and the Stage-6 MODEL-NOTES note.
+Record per-model **conformance** (`clean` | `repaired` | `unstructured`, or `none` for a leg that produced nothing to check) for inclusion in the tally input's `runStats` and the notes you propose in Stage 6. (A manual run writes no `run.json`, so it has no `lessons` list to start from.)
 
 **"Claude in the council" (when toggled on):** Claude also produces a **fresh** Stage-1 review on the artifact in the identical findings format — a new structured pass on the artifact, not a formalization of anything said upstream. This review is added to the bundle as one more anonymous entry. Claude does not rank or adjudicate in Stage 2 (it holds the label map), and does not chair in Stage 3. Save it as `review-claude.md`.
 
@@ -201,10 +201,10 @@ The Stage-2 tally above ran `--no-ledger` (provisional). If it produced **zero C
 
 A designated **non-Claude** chair synthesizes the verdict across all reviews, rankings, and adjudications. The chair produces an independent verdict that Claude then presents — Claude does not paraphrase, edit, or re-synthesize it.
 
-**Chair selection (confirmed in Stage 0).** Default: Claude recommends the strongest reasoner in the council (guided by `amicus council stats` (peers-only street-cred) and the qualitative quirks in `MODEL-NOTES.md`) and the user confirms before the run launches. The chair may be a council member who already participated in Stages 1 and 2 — it receives the de-anonymized full bundle, all ranking outputs, and all adjudications so it has the complete picture.
+**Chair selection (confirmed in Stage 0).** Default: Claude recommends the strongest reasoner in the council (guided by `amicus council stats` (peers-only street-cred) and the model notes: the shipped `MODEL-NOTES.md` and the user's own `model-notes.md`) and the user confirms before the run launches. The chair may be a council member who already participated in Stages 1 and 2 — it receives the de-anonymized full bundle, all ranking outputs, and all adjudications so it has the complete picture.
 
 **Fallback order if the chair fails:**
-1. Re-run the chair call (transient failure — `MODEL-NOTES.md` mitigations apply).
+1. Re-run the chair call (a transient failure often clears on a second try).
 2. Promote the next-best non-Claude council model as chair.
 3. **Claude chairs only as last resort — with explicit disclosure** that the verdict is no longer fully independent of the orchestrator.
 
