@@ -258,6 +258,14 @@ describe('summarizeSources', () => {
     const parts = [page('https://a.org/x', ''), page('https://a.org/x', FULL)];
     expect(summarizeSources({ toolCalls: calls(...parts), text: '' }).pages[0].chars).toBe(5200);
   });
+  test('opened by itself and through a page reader, in either order: the reader is named, whichever text is longer', () => {
+    const own = page('https://a.org/x', FULL);
+    const read = page('https://a.org/x', 'Read');
+    read.state = { ...read.state, metadata: { ...read.state.metadata, readBy: 'parallel' } };
+    for (const parts of [[own, read], [read, own], [notFound('https://a.org/x'), read, own, notFound('https://a.org/x')]]) {
+      expect(summarizeSources({ toolCalls: calls(...parts), text: '' }).pages).toEqual([expect.objectContaining({ status: 'opened', chars: 4, by: 'parallel' })]);
+    }
+  });
   test('a redirect: A opened, B cited is none; elsewhere when A shows B', () => {
     expect(seen([page('https://a.org/old', FULL)], 'https://a.org/new')).toEqual(['none']);
     expect(seen([page('https://a.org/old', 'Moved to https://a.org/new')], 'https://a.org/new')).toEqual(['elsewhere']);

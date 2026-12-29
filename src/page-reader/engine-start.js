@@ -27,6 +27,14 @@ function projectFolders() {
   return found;
 }
 
+/** A folder the engine would install into at its next start, which a plugin makes it wait for. @returns {string|undefined} */
+function unpreparedFolder(env = process.env) {
+  const { engineFolders, isFolderPrepared, isFolderWritableWithoutCreating } = require('../utils/engine-prepare-folder');
+  const { trusted } = require('../utils/project-config-trust').resolveProjectConfigTrust({ env });
+  // The engine's own test, and not the lock or the unfinished marker: it installs exactly where this is false and it can write.
+  return [...engineFolders({ env }), ...(trusted ? projectFolders() : [])].find(f => !isFolderPrepared(f) && isFolderWritableWithoutCreating(f));
+}
+
 /**
  * startServer's options once the engine's folders have been prepared: without the reader's setting when one of them is not. A plugin
  * makes the engine wait for its own npm install there, which can outlast the time amicus gives it to answer (measured: 77 s, then no
@@ -34,12 +42,7 @@ function projectFolders() {
  * Named mutant "UNPREPAREDPLUGIN": `return options;` first; reddens tests/page-reader/engine-start.test.js "the global folder is not prepared: ...".
  */
 function readerIfPrepared(options) {
-  if (!readerSetting(options)) { return options; }
-  const { engineFolders, isFolderPrepared, isFolderWritableWithoutCreating } = require('../utils/engine-prepare-folder');
-  const { trusted } = require('../utils/project-config-trust').resolveProjectConfigTrust();
-  const folders = [...engineFolders(), ...(trusted ? projectFolders() : [])];
-  // The engine's own test, and not the lock or the unfinished marker: it installs exactly where this is false and it can write.
-  if (folders.every(f => isFolderPrepared(f) || !isFolderWritableWithoutCreating(f))) { return options; }
+  if (!readerSetting(options) || !unpreparedFolder()) { return options; }
   const webSearchVars = { ...options.webSearchVars };
   delete webSearchVars[READER_VAR];
   return { ...options, webSearchVars };
@@ -69,4 +72,4 @@ function readerVars(options, env = process.env) {
   return vars;
 }
 
-module.exports = { READER_VAR, readerIfPrepared, readerPlugin, readerVars };
+module.exports = { READER_VAR, unpreparedFolder, readerIfPrepared, readerPlugin, readerVars };

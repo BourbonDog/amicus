@@ -57,11 +57,11 @@ function nextAddress(location, from) {
 
 /**
  * The page as webfetch would get it, but for a body that stalls: that ends, where webfetch would wait for ever.
- * @returns {Promise<{url: string, final: string, type?: string, body?: Buffer, why?: string, status?: number, pdf?: boolean}>}
- *   `why`, in the engine's own words, when there is nothing webfetch can use; `final`: the last address asked
+ * @returns {Promise<{url: string, asked: Set<string>, type?: string, body?: Buffer, why?: string, status?: number, pdf?: boolean}>}
+ *   `why`, in the engine's own words, when there is nothing webfetch can use; `asked`: every address of the redirects
  */
 async function openPage({ url, format, timeout }, fetchFn) {
-  const page = { url, final: url };
+  const page = { url, asked: new Set([url]) };
   const headersMs = Math.min(timeout ?? 30, 120) * 1000;
   if (!(headersMs >= 0)) { throw new Error('not a time limit'); }
   const controller = new AbortController();
@@ -73,7 +73,7 @@ async function openPage({ url, format, timeout }, fetchFn) {
   const ask = async (agent) => {
     let address = url;
     for (let hop = 0; hop <= MAX_HOPS; hop += 1) {
-      page.final = address;
+      page.asked.add(address);
       const response = await fetchFn(address, { signal, redirect: 'manual',
         headers: { 'user-agent': agent, accept: ACCEPT[format] ?? ACCEPT.markdown, 'accept-language': 'en-US,en;q=0.9' } });
       const location = [301, 302, 303, 307, 308].includes(response.status) && response.headers.get('location');
@@ -156,10 +156,13 @@ async function createHooks({ env = process.env, fetchFn = fetch, readOutside = r
   };
 
   /** A reader's text for a page, else `refused` (it may not be sent) or `problem`. */
-  async function rescue(sessionID, { url, final }, options) {
-    // Named mutant "FINALUNCHECKED": drop the second look; reddens tests/page-reader/hooks.test.js "to a private host that answers 404: not sent".
-    const refused = await refusalFor(url) || (final !== url && await refusalFor(final));
-    if (refused) { return { refused }; }
+  async function rescue(sessionID, { url, asked }, options) {
+    // The reader is sent `url` alone, but it follows the same redirects.
+    // Named mutant "REDIRECTUNCHECKED": `[url]` for `asked`; reddens tests/page-reader/hooks.test.js "through a private host to a public page that fails: not sent".
+    for (const address of asked) {
+      const refused = await refusalFor(address);
+      if (refused) { return { refused }; }
+    }
     // No await between the look and the count, or calls made at once would pass the limit.
     // Named mutant "LIMITLATE": count after readOutside; reddens tests/page-reader/hooks.test.js "also when it asks for nine at once; another seat has its own".
     const count = used.get(sessionID) || 0;
@@ -195,9 +198,10 @@ async function createHooks({ env = process.env, fetchFn = fetch, readOutside = r
 
   /** A page that opened with almost no text: the reader's, when that is longer. */
   async function improve(sessionID, page, result) {
-    const answer = await rescue(sessionID, page, { minChars: 0 });
+    // Named mutant "SHORTERENDSIT": `minChars: 0`; reddens tests/page-reader/hooks.test.js "a first reader with no more text than the page: the second one is asked".
+    const answer = await rescue(sessionID, page, { minChars: result.output.trim().length + 1 });
     if (answer.limited) { result.metadata.readerLimited = answer.limited; }
-    if (answer.text === undefined || answer.text.length <= result.output.trim().length) { return; }
+    if (answer.text === undefined) { return; }
     // Named mutant "LONGTEXTWHOLE": `false` for the test; reddens tests/page-reader/hooks.test.js "a very long text from the reader is cut".
     const long = answer.text.length > MAX_TEXT;
     result.output = long ? `${answer.text.slice(0, MAX_TEXT).toWellFormed()}\n\n[Only the first ${MAX_TEXT} characters of this page were kept.]` : answer.text;

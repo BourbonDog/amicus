@@ -523,9 +523,11 @@ have a key, that account reached its limit. The exit code does not change.
 
 - An OpenCode config folder is not prepared, for example because npm could not be reached. With a plugin the engine
   would then wait for npm and might not start, so amicus leaves the page reader off. If the "Engine prepared" row of
-  `amicus doctor` warns, run `amicus doctor --fix`. That row does not cover a trusted project's `.opencode/` folder,
-  which the engine prepares itself, nor `AMICUS_ENGINE_PREPARE=0`.
-- `OPENCODE_PURE` is in your environment, which turns plugins off. Unset it and run again.
+  `amicus doctor` warns, run `amicus doctor --fix`. If the "Page reader" row warns, the folder it names is one that amicus
+  does not prepare: a trusted project's `.opencode/`, or any folder with `AMICUS_ENGINE_PREPARE=0`. The engine installs
+  into it by itself during a run without the page reader, so a later run has the page reader.
+- `OPENCODE_PURE` is in your environment, which turns plugins off. The "Page reader" row says so too. Unset it and run
+  again.
 
 **`Notice: the page reader is off for this run: …`**: `"pageReader"` in `~/.config/amicus/config.json` has a
 value amicus does not know. Use `"auto"`, `"parallel"`, `"firecrawl"` or `"off"`.

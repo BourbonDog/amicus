@@ -195,7 +195,7 @@ async function main(deps = {}) {
   console.log('[amicus] Setup:');
   console.log('  - Configure API: Run `amicus setup` or set API keys directly');
   console.log('  - API keys: OPENROUTER_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY, OPENAI_API_KEY, etc.');
-  console.log('  - Web search: council task runs can search the web through Parallel; queries can quote your prompt. The addresses of pages a seat cannot read go to Parallel or Firecrawl. To turn both off, set "webSearch": "off" in ~/.config/amicus/config.json');
+  console.log('  - Web search: council task runs can search the web through Parallel; queries can quote your prompt. The addresses of pages a seat cannot read go to Parallel or Firecrawl. To turn both off, set "webSearch": "off" and "pageReader": "off" in ~/.config/amicus/config.json');
 }
 
 /**

@@ -33,7 +33,7 @@ function pageReaderNote(o, env = process.env) {
     if (!webSearchRecord(o).pageReader || !seen.length || seen.some(p => p.by || p.tried)) { return null; }
     return { kind: 'info', channel: 'page-reader-not-loaded',
       what: 'The page reader did not run',
-      why: 'the engine did not load amicus\'s page reader plugin, or it could not start. Known causes: an OpenCode config folder is not prepared (see "Engine prepared" in `amicus doctor`), or OPENCODE_PURE is set, which turns plugins off',
+      why: 'the engine did not load amicus\'s page reader plugin, or it could not start. Known causes: an OpenCode config folder is not prepared (see "Engine prepared" and "Page reader" in `amicus doctor`), or OPENCODE_PURE is set, which turns plugins off',
       effect: 'Pages that failed or came back empty were not read another way' };
   }
 

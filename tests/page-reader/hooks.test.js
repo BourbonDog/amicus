@@ -218,6 +218,22 @@ describe('redirects', () => {
     expect(t.readOutside).not.toHaveBeenCalled();
   });
 
+  // The reader follows the redirects itself, so an address on the way counts as much as the last one.
+  test.each([['a private host', 'http://10.0.0.1/x', PRIVATE],
+    ['a signed address', `${SITE}/x?X-Amz-Signature=abc`, '; not sent to a page reader: the address holds a password or an access token'],
+  ])('through %s to a public page that fails: not sent', async (_name, middle, why) => {
+    const t = await setup((url) => ({ [PAGE]: to(middle), [middle]: to(`${SITE}/end`) })[url] || gone());
+    await expect(refusal(t.before({ url: PAGE }))).resolves.toBe(`StatusCode: non 2xx status code (404 GET ${PAGE})${why}`);
+    expect(t.fetchFn).toHaveBeenCalledTimes(3);
+    expect(t.readOutside).not.toHaveBeenCalled();
+  });
+
+  test('through public pages only: sent, as the address that was asked for', async () => {
+    const t = await setup((url) => ({ [PAGE]: to('/two'), [`${SITE}/two`]: to('/three') })[url] || gone());
+    await expect(t.webfetch({ url: PAGE })).resolves.toMatchObject({ output: READ, metadata: { readBy: 'parallel' } });
+    expect(t.readOutside.mock.calls.map(([url]) => url)).toEqual([PAGE]);
+  });
+
   test('to a private host that opens: the page goes to webfetch as today', async () => {
     const t = await setup((url) => (url === PAGE ? to('http://10.0.0.1/x') : page()));
     await expect(t.webfetch({ url: PAGE })).resolves.toMatchObject({ output: LONG, metadata: { readBy: 'webfetch' } });
@@ -250,17 +266,30 @@ describe('a page with almost no text', () => {
     const t = await setup(...thin('x'.repeat(199), { text: READ, by: 'parallel' }));
     await expect(t.webfetch({ url: PAGE })).resolves.toEqual({ title: `${PAGE} (text/markdown)`, output: READ,
       metadata: { truncated: false, readBy: 'parallel' } });
-    expect(t.readOutside).toHaveBeenCalledWith(PAGE, { minChars: 0, setting: 'auto', env });
+    expect(t.readOutside).toHaveBeenCalledWith(PAGE, { minChars: 200, setting: 'auto', env }); // one more than the page has
   });
 
   test('its own text when that is longer, or the reader has none, or may not be asked', async () => {
     const own = { title: `${PAGE} (text/html; charset=utf-8)`, output: 'Lost and found' };
     const run = async (answer, url = PAGE) => (await setup(...thin(own.output, answer))).webfetch({ url });
-    await expect(run({ text: 'Lost', by: 'parallel', limited: ['firecrawl'] })).resolves.toEqual({ ...own, metadata: { truncated: false, readBy: 'webfetch', readerLimited: ['firecrawl'] } });
     await expect(run({ problem: 'Parallel: timed out', limited: ['firecrawl'] })).resolves.toEqual({ ...own,
       metadata: { truncated: false, readBy: 'webfetch', readerLimited: ['firecrawl'] } });
     await expect(run(undefined, 'http://10.0.0.1/x')).resolves.toMatchObject({ output: own.output,
       metadata: { truncated: false, readBy: 'webfetch' } });
+  });
+
+  test('a first reader with no more text than the page: the second one is asked', async () => {
+    const { readOutside } = require('../../src/page-reader/read-page');
+    const asked = [];
+    const fetchFn = async (service) => {
+      const parallel = service.includes('parallel');
+      asked.push(parallel ? 'parallel' : 'firecrawl');
+      const structuredContent = parallel ? { results: [{ full_content: 'Lost' }] } : { markdown: READ, metadata: { statusCode: 200 } };
+      return Response.json({ jsonrpc: '2.0', id: 1, result: { structuredContent } });
+    };
+    const t = await setup(() => page('Lost'), undefined, { readOutside: (url, options) => readOutside(url, { ...options, fetchFn }) });
+    await expect(t.webfetch({ url: PAGE })).resolves.toMatchObject({ output: READ, metadata: { readBy: 'firecrawl' } });
+    expect(asked).toEqual(['parallel', 'firecrawl']);
   });
 
   test.each([

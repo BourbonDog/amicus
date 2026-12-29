@@ -7,6 +7,7 @@ const path = require('path');
 const https = require('https');
 const { evaluateWebSearch, evaluatePageReader } = require('../src/utils/doctor-web-search-check');
 const { makeBaseDeps } = require('./helpers/doctor-base-deps');
+const { seedEngineFolder } = require('../scripts/seed-engine-config');
 
 const KEY = 'made-up-key-of-letters';
 
@@ -104,6 +105,39 @@ describe('the Page reader row', () => {
     ['a broken file', '{', 'the amicus config could not be read'],
   ])('%s: a warning that names the file to fix', (_label, doc, problem) => {
     expect(reader({}, doc)).toMatchObject({ status: 'warn', message: `off: ${problem}`, hint: expect.stringContaining(path.join(dir, 'config.json')) });
+  });
+
+  describe('its setting is on, but the engine would start without it', () => {
+    const at = (...more) => path.join(dir, ...more);
+    const NOT_PREPARED = (folder) => ({ status: 'warn', message: `off: ${folder} is not prepared, and amicus does not prepare it`, hint: expect.stringContaining('needs npm') });
+    const prepared = { XDG_CONFIG_HOME: '' };
+    beforeEach(() => {
+      jest.spyOn(os, 'homedir').mockReturnValue(dir);
+      prepared.XDG_CONFIG_HOME = at('ready');
+      seedEngineFolder(at('ready', 'opencode'));
+    });
+
+    test.each([['1'], ['TRUE']])('OPENCODE_PURE=%s', (value) => {
+      expect(reader({ ...prepared, OPENCODE_PURE: value })).toMatchObject({ status: 'warn', message: 'off: OPENCODE_PURE is set, which turns the engine\'s plugins off' });
+    });
+
+    test('a folder is not prepared and AMICUS_ENGINE_PREPARE=0 keeps amicus from doing it', () => {
+      expect(reader({ XDG_CONFIG_HOME: at('new'), AMICUS_ENGINE_PREPARE: '0' })).toMatchObject(NOT_PREPARED(at('new', 'opencode')));
+    });
+
+    test('a trusted project\'s own folder, which amicus never prepares', () => {
+      fs.mkdirSync(at('project', '.git'), { recursive: true });
+      fs.mkdirSync(at('project', '.opencode'));
+      jest.spyOn(process, 'cwd').mockReturnValue(at('project'));
+      expect(reader({ ...prepared, AMICUS_TRUST_PROJECT_CONFIG: '1' })).toMatchObject(NOT_PREPARED(at('project', '.opencode')));
+      expect(reader(prepared).status).toBe('ok');
+    });
+
+    test('a folder the next run prepares is no warning here; nor is any of this when the reader is off', () => {
+      expect(reader({ XDG_CONFIG_HOME: at('new') }).status).toBe('ok');
+      expect(reader({ ...prepared, OPENCODE_PURE: '0' }).status).toBe('ok');
+      expect(reader({ OPENCODE_PURE: '1' }, { pageReader: 'off' }).status).toBe('ok');
+    });
   });
 });
 

@@ -63,7 +63,7 @@ test('a local provider named firecrawl: the setup window; one holding the variab
 test('pages opened and not one marked: the page reader did not run', () => {
   expect(line(run(row([page()]), row([page(undefined, 'failed')])))).toBe('Note: The page reader did not run — '
     + 'the engine did not load amicus\'s page reader plugin, or it could not start. Known causes: an OpenCode config folder is not prepared '
-    + '(see "Engine prepared" in `amicus doctor`), or OPENCODE_PURE is set, which turns plugins off. '
+    + '(see "Engine prepared" and "Page reader" in `amicus doctor`), or OPENCODE_PURE is set, which turns plugins off. '
     + 'Pages that failed or came back empty were not read another way.\n');
   expect(pageReaderNote(run(row([page()])), {}).channel).toBe('page-reader-not-loaded');
   expect(pageReaderNote(run(row([page(), page('webfetch')])), {})).toBeNull();

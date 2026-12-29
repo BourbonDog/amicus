@@ -6,7 +6,7 @@
 'use strict';
 
 const { redactProviderError } = require('./redact-provider-error');
-const { SEEN, MEDIA_TYPE, parsed, cleaned, readerMarks, pageOf, sanitizeSources } = require('./sources-record');
+const { SEEN, MEDIA_TYPE, READERS, parsed, cleaned, readerMarks, pageOf, sanitizeSources } = require('./sources-record');
 
 const TRACKING = /^(utm_[^=]*|gclid|fbclid|mc_cid|mc_eid)(=|$)/i;
 // Reserved for documents and local use, or an IPv4 address in a private, loopback or link-local range.
@@ -181,6 +181,14 @@ function fullness(page) {
   return page.truncated ? Infinity : page.chars || 0;
 }
 
+/** Whether `page` stands for its address in place of `before`: one an outside reader read, as the report must name it; else the fuller. */
+function counts(page, before) {
+  const [read, readBefore] = [page, before].map(p => READERS.includes(p.by));
+  // Named mutant "READERHIDDEN": drop this line; reddens tests/leg-sources.test.js "opened by itself and through a page reader, in either order: ...".
+  if (read !== readBefore) { return read; }
+  return fullness(page) > fullness(before);
+}
+
 /**
  * The address without its secrets, as it is stored: redactProviderError knows some keys by their shape, and the rest go by the
  * parameter's name. The mask is a plain word, so the result is still an address and safe in Markdown and HTML.
@@ -227,7 +235,7 @@ function summarizeSources({ toolCalls, text, briefing }) {
     const key = addressKey(outcome.url);
     const before = pages.get(key);
     // Named mutant "SOURCESLASTWINS": `if (true)`; reddens tests/leg-sources.test.js "a page that failed and then opened is one opened page, in its first place; not the other way round".
-    if (!before || fullness(outcome) > fullness(before)) { pages.set(key, pageOf(outcome)); }
+    if (!before || counts(outcome, before)) { pages.set(key, pageOf(outcome)); }
   }
   const keysWith = status => new Set([...pages.values()].filter(p => p.status === status).flatMap(p => addressKeys(p.url)));
   const sets = { opened: keysWith('opened'), failed: keysWith('failed'), search: searched, elsewhere };

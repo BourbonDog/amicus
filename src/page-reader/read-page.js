@@ -14,7 +14,7 @@ const MIN_CHARS = 200;
 /**
  * @param {string} url
  * @param {{pdf?: boolean, setting?: 'auto'|'parallel'|'firecrawl', env?: object, signal?: AbortSignal, fetchFn?: Function,
- *   lookup?: Function, minChars?: number}} [options] `minChars` 0: any text that is not blank, for a caller that compares lengths itself
+ *   lookup?: Function, minChars?: number}} [options] `minChars`: the least text that is worth having, for a page that did open
  * @returns {Promise<{text: string, by: string, cut?: true, pages?: {read: number, total: number}, limited?: string[]}
  *   |{problem: string, limited?: string[]}>} never rejects; `problem` holds fixed words and numbers only; `limited` names
  *   the readers that refused for too many requests

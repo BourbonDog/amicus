@@ -50,6 +50,21 @@ function evaluateWebSearch(d) {
 }
 
 /**
+ * What keeps the page reader from starting though its setting is on. A folder that the next run prepares first does not:
+ * the "Engine prepared" row tells of that one. @param {object} env @returns {?{why: string, hint: string}}
+ */
+function readerStopped(env) {
+  if (/^(?:true|1)$/i.test(env.OPENCODE_PURE || '')) { // as the engine reads it
+    return { why: 'OPENCODE_PURE is set, which turns the engine\'s plugins off', hint: 'unset OPENCODE_PURE to use the page reader' };
+  }
+  const folder = require('../page-reader/engine-start').unpreparedFolder(env);
+  // Named mutant "FRESHFOLDERWARNS": drop the second half; reddens tests/doctor-web-search.test.js "a folder the next run prepares is no warning here".
+  if (!folder || (!require('./engine-prepare').preparationDisabled(env) && require('./engine-prepare-folder').engineFolders({ env }).includes(folder))) { return null; }
+  return { why: `${folder} is not prepared, and amicus does not prepare it`,
+    hint: 'a run without the page reader lets the engine install into that folder itself, which needs npm; later runs then have the page reader' };
+}
+
+/**
  * A run of local models only keeps the reader off with no `pageReader` set and search on by default
  * (seat-web-search.js :: settleWebSearch); doctor knows no run, so it says what a hosted one would get, and that.
  * @param {{env?: object, getConfigDir: Function}} d @returns {{id,name,status,message,hint}}
@@ -63,6 +78,8 @@ function evaluatePageReader(d) {
   const { setting, problem, why } = pageReaderState(read, search);
   if (problem) { return row('warn', `off: ${problem}`, `the page reader stays off until this is corrected; the amicus config is ${configPath}`); }
   if (!setting) { return row('ok', `off (${why})`); }
+  const stopped = readerStopped(env);
+  if (stopped) { return row('warn', `off: ${stopped.why}`, stopped.hint); }
   const { has, held } = keys(env);
   const used = setting === 'auto' ? ['parallel', 'firecrawl'] : [setting];
   const NAMES = { parallel: 'Parallel', firecrawl: 'Firecrawl' };
