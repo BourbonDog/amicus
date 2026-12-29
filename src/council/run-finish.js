@@ -112,7 +112,8 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   // Named mutant "LESSONSFAILTHERUN": drop the try; reddens the same file's "lessons that cannot be written print a Notice and change nothing else".
   let facts; // left undefined when they cannot be worked out
   try {
-    const pageTool = Boolean(o.agent) || (o.seatTools || []).includes('webfetch'); // the engine's own agents have one
+    // Under --agent the seats' tools are not on record (the user's OpenCode settings can deny one), so an opened page is the only proof.
+    const pageTool = (o.seatTools || []).includes('webfetch') || (o.sources || []).some(s => s && s.pages.some(p => p.status === 'opened'));
     facts = seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats, pageTool });
     const lessons = lessonsOf(facts, { intent: o.intent });
     if (lessons.length) { runState.checkpoint(o.runDir, { lessons }); }

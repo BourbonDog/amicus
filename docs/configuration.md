@@ -944,7 +944,7 @@ the code wins; file an issue.
 Everything lives under `~/.config/amicus/` (`getConfigDir()` in `src/utils/config.js`):
 
 - **Override:** set `AMICUS_CONFIG_DIR` to relocate the tree (not `.env`: that is `AMICUS_ENV_DIR`) — catalog, session index,
-  both ledgers. Useful for isolated test environments.
+  run records. Useful for isolated test environments.
 - **Legacy fallback — removed in v2.0.0:** `getConfigDir()` no longer falls back to
   `~/.config/sidecar/` at all. Through v1.x, config data was auto-migrated forward on every run
   (a one-time, non-destructive copy into `~/.config/amicus/` the first time it didn't exist yet),

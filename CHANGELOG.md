@@ -15,7 +15,8 @@ the upgrade:** your text is in `model-notes.md` there. If you use only the plugi
 
 - **A finished council run lists facts about its seats worth remembering,** for example "cited 5 addresses, 5 of
   them with no record that it opened them", or that a seat delivered no review. They are in `run.json` as `lessons`, and
-  `amicus_status` and `amicus_wait` return them. For every ended council run these also return `notesFile`, the path of
+  `amicus_status` and `amicus_wait` return them. Pages a seat did not open are counted only when the seats had a tool to open
+  them. For every ended council run these also return `notesFile`, the path of
   your own model notes, so that your agent can offer you a note. Only a run that reached its verdict has lessons, no model
   in the run is shown them, and reliability numbers do not change. See
   [docs/council.md § amicus council run](./docs/council.md#amicus-council-run). (#380)
@@ -45,9 +46,9 @@ the upgrade:** your text is in `model-notes.md` there. If you use only the plugi
 
 - **A config folder that amicus creates is private to you.** Saving a key, the spend and council records and the record
   of a failed engine install could create it with the system's default permissions. A folder you already have keeps its
-  permissions. On Windows nothing changes. (#380)
-- **`amicus council stats --json` and `amicus_council_stats` write invisible characters in names as JSON escapes,** as
-  the other JSON output does. The values are the same. (#380)
+  permissions; `chmod 700 ~/.config/amicus` makes it private. On Windows nothing changes. (#380)
+- **`amicus council stats` no longer prints invisible or control characters in a model name.** The tables leave them out;
+  `--json` and `amicus_council_stats` write them as JSON escapes, so the values are the same. (#380)
 
 ### Known limits of this release
 

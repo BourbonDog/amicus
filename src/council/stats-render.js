@@ -29,9 +29,11 @@ function renderReliability(agg, hasTaskRuns) {
   // v4.7 GOA-7 D10: group keys may be executable ids (>16 chars) — size the
   // model column to the longest key; legacy (alias-keyed) groups get a notes
   // marker beside low-N.
-  const w = Math.max(16, ...agg.map(a => String(a.model).length));
+  // Named mutant "RAWREVIEWNAME": `String(a.model)`; reddens tests/council/task-record.test.js "a model name cannot break the review table either".
+  const names = agg.map(a => safeFragment(a.model));
+  const w = Math.max(16, ...names.map(n => n.length));
   return 'model'.padEnd(w) + ' runs  avg-cred  confirm  fact-err  notes\n' +
-    agg.map(a => `${String(a.model).padEnd(w)} ${String(a.runs).padStart(4)}  ` +
+    agg.map((a, i) => `${names[i].padEnd(w)} ${String(a.runs).padStart(4)}  ` +
       `${fmt(a.avgStreetCredPeersOnly)}     ${fmt(a.lifetimeConfirmRate)}    ${fmt(a.lifetimeFactErrorRate)}` +
       `${a.lowN ? '   low-N' : ''}${a.legacy ? '   legacy' : ''}`).join('\n') + '\n';
 }

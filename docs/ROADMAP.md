@@ -993,7 +993,8 @@ worth adding.
   new shipped notes; now it moves your text word for word to `model-notes.md` in the config folder and replaces the shipped
   page, which is one page of measured facts. Plugin-only installs copy nothing. *(M)*
 - **★ A finished run lists facts about its seats** — a lost seat, a second attempt, an answer that was not in the required
-  form, refused searches, cited pages it did not open; your agent may offer a note and writes it only after you agree. *(M)*
+  form, refused searches, and, when it had a tool to open pages, cited pages it did not
+  open; your agent may offer a note and writes it only after you agree. *(M)*
 - **Task councils have a record of their own** — `amicus council stats` shows it under its own heading, and nothing in it
   counts toward reliability. *(S)*
 > Why here: a test came first. Twelve separate runs planned the same three councils, half with the notes and half without,

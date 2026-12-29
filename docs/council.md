@@ -361,7 +361,8 @@ ranked. When another model wrote the ranking (a `--fallback` substitute), neithe
 mentioned only after a failed first one by the same model. One that left no record of its own goes unmentioned. When
 the bench repeats a name, one also goes unmentioned if the last attempt of any seat with that name left no record, or if
 the record does not settle whose first attempt failed. An address has no record when `sources` marks it `search` or
-`none`. `pages-not-opened` appears only when the seats had a tool to open pages.
+`none`. `pages-not-opened` appears only when the seats had a tool to open pages; under `--agent`, only when a seat of
+the run opened one.
 
 Once the run has ended, `amicus_status` and `amicus_wait` return the same `lessons`, when there are some. For every
 council run that has ended they also return `notesFile`: the path of your own model notes, `model-notes.md` in the amicus
@@ -2180,7 +2181,7 @@ heading `Task runs (what each seat did; no peer ranking, and not counted above)`
 | `seats`, `delivered` | Seats the model filled, and how many delivered an answer (`delivered n/m` in the text table). |
 | `retried` | Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted. When the bench repeats a name, one is also not counted if the last attempt of any seat with that name left no record, or if the record does not settle whose first attempt failed. |
 | `conformance` | Tally of `{clean, repaired, unstructured, none}`: the worse of the seat's answer and its ranking of the others. `none` when nothing was checked, or when another model wrote the ranking. |
-| `pagesOpened`, `cited`, `citedNotOpened` | Pages opened, addresses cited, and cited addresses with no record that the seat opened them. Summed over the seats that have web facts, and `citedNotOpened` only over those that had a tool to open pages; `null` when none has. |
+| `pagesOpened`, `cited`, `citedNotOpened` | Pages opened, addresses cited, and cited addresses with no record that the seat opened them. Summed over the seats that had a tool to open pages (under `--agent`: in runs where a seat opened one); `null` when none had. |
 
 A seat whose model is not on record is listed under the name you gave it, and a model reached both directly and through
 OpenRouter is listed once for each, so one model can have more than one row. If the file cannot be read, the

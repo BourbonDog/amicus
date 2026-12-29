@@ -205,6 +205,14 @@ describe('what is read is checked', () => {
     }
   });
 
+  test('a model name cannot break the review table either', async () => {
+    const row = { runId: 'r0', model: 'bad\u001b[31m\u202e\nname', streetCredPeersOnly: 1, confirmRate: 1, factErrorRate: 0, conformance: 'clean' };
+    fs.writeFileSync(path.join(dir, LEDGER_FILE), JSON.stringify(row) + '\n');
+    const text = await stats(false);
+    expect(text.split('\n')).toHaveLength(3);
+    for (const c of ['\u001b', '\u202e']) { expect(text).not.toContain(c); }
+  });
+
   test('a model name cannot break the table', async () => {
     add('r1', fact('bad\u001b[31m\u202e\nname' + 'x'.repeat(300)));
     const lines = (await stats(false)).split('\n');
