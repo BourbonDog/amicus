@@ -10,6 +10,13 @@ describe('the shipped model notes are one page of measured facts (issue 380)', (
   it('starts with the marker the installer looks for', () => {
     expect(notes.startsWith('<!-- amicus-shipped-notes')).toBe(true);
   });
+  it('carries the fingerprint of its own text, or an upgrade would keep it as the user\'s', () => {
+    const lf = notes.replace(/\r/g, '');
+    const actual = require('crypto').createHash('sha256').update(lf.slice(lf.indexOf('\n') + 1)).digest('hex');
+    if (!lf.startsWith(`<!-- amicus-shipped-notes sha256=${actual}:`)) {
+      throw new Error(`The page changed. Set the value in the first line of skills/second-opinion/MODEL-NOTES.md to sha256=${actual}`);
+    }
+  });
   it('is at most 4,500 characters', () => {
     expect(notes.length).toBeLessThanOrEqual(4500);
   });
@@ -62,6 +69,7 @@ describe('the texts that describe the model notes (issue 380)', () => {
     const step1 = pub.split('\n').find(line => line.startsWith('1. **Model notes'));
     expect(step1).toContain('~/.config/amicus/model-notes.md');
     expect(step1).toContain('4,500 characters');
+    expect(step1).toContain('sha256=');
     expect(step1).toMatch(/council-review/);
     expect(pub).toMatch(/plugin\.json/);
   });

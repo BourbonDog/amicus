@@ -137,6 +137,7 @@ function installCouncilSkill(sourceDir = COUNCIL_SOURCE_DIR) {
   let failed = 0;
   for (const { file } of COUNCIL_FILES) {
     try {
+      // Named mutant "NOTESCOPY": always fs.copyFileSync; reddens tests/user-notes-move.test.js "an edited old file ends up in the config folder".
       const copy = file === 'MODEL-NOTES.md' ? installNotesPage : fs.copyFileSync;
       copy(path.join(sourceDir, file), path.join(destDir, file));
     } catch (err) {

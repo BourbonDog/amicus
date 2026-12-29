@@ -10,8 +10,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { userNotesPath } = require('./user-notes-path');
+const { writeFileAtomic } = require('./atomic-write');
 
-const MARKER = '<!-- amicus-shipped-notes';
+/** First line of a shipped page: the marker and the SHA-256 (LF endings) of everything after that line. */
+const MARKER = /^<!-- amicus-shipped-notes sha256=([0-9a-f]{64}):/;
 
 /** SHA-256 (LF line endings) of every MODEL-NOTES.md released without the marker, by first tag. Frozen. */
 const RELEASED = new Set([
@@ -37,13 +39,18 @@ const RELEASED = new Set([
   'db5595d7e3b418a3f77271e5e5959e81ef32396bf3d84522f429b10beb63063a', // v4.22.0
 ]);
 
+const sha256 = (latin1) => crypto.createHash('sha256').update(latin1, 'latin1').digest('hex');
+
 function isShipped(bytes) {
-  // Named mutant "NOTESBOM": drop the replace; reddens tests/user-notes-move.test.js "a marked page (with a byte-order mark) is shipped".
-  if (bytes.toString('utf8').replace(/^\uFEFF/, '').startsWith(MARKER)) { return true; }
   // latin1 maps every byte to one character, so removing \r changes nothing else.
   // Named mutant "NOTESCRLF": drop the replace; reddens "a released file with Windows line endings is shipped".
   const lf = bytes.toString('latin1').replace(/\r/g, '');
-  return RELEASED.has(crypto.createHash('sha256').update(lf, 'latin1').digest('hex'));
+  // Named mutant "NOTESBOM": drop this replace; reddens tests/user-notes-move.test.js "a marked page (with a byte-order mark) is shipped".
+  const marked = MARKER.exec(lf.replace(/^\xEF\xBB\xBF/, ''));
+  // A marker whose fingerprint does not match is a page someone edited.
+  // Named mutant "NOTESHASH": return true for any marker; reddens "a lesson added to the installed page is in the config folder after the next install".
+  if (marked) { return sha256(lf.slice(lf.indexOf('\n') + 1)) === marked[1]; }
+  return RELEASED.has(sha256(lf));
 }
 
 /** True when `candidate` is the file at `installedPath` under another name (never true for a link pointing at it). */
@@ -57,22 +64,28 @@ function isSameFile(candidate, installedPath) {
 function createFile(file, bytes) {
   // Named mutant "NOTESCLOBBER": open with 'w'; reddens "both files survive when the user file already exists and differs".
   const fd = fs.openSync(file, 'wx');
-  let written = false;
   try {
     fs.writeFileSync(fd, bytes);
     fs.fsyncSync(fd); // the old file is replaced next: the copy must be on disk first
-    written = true;
-  } finally {
     fs.closeSync(fd);
+  } catch (err) {
+    // Named mutant "NOTESMASK": no try around the unlink; reddens "a cleanup that fails does not hide the real error".
+    try { fs.closeSync(fd); } catch { /* already closed */ }
     // Named mutant "NOTESPARTIAL": drop the unlink; reddens "a write that fails part way leaves nothing behind".
-    if (!written) { fs.unlinkSync(file); }
+    try { fs.unlinkSync(file); } catch { /* the first error is the one to report */ }
+    throw err;
   }
 }
 
 /** @returns {string} the file in the config folder that now holds exactly these bytes */
 function saveCopy(bytes, installedPath) {
+  // npm runs postinstall inside the package folder, which the next upgrade deletes: a relative folder would go there.
+  // Named mutant "NOTESRELATIVE": drop the check; reddens "a config folder given as a relative path gives failed and writes nothing".
+  const override = process.env.AMICUS_CONFIG_DIR;
+  if (override && !path.isAbsolute(override)) { throw new Error('AMICUS_CONFIG_DIR must be an absolute path'); }
   const first = userNotesPath();
-  fs.mkdirSync(path.dirname(first), { recursive: true });
+  // Named mutant "NOTESMODE": drop the mode; reddens "the config folder is made private to the user".
+  fs.mkdirSync(path.dirname(first), { recursive: true, mode: 0o700 });
   for (let n = 1; ; n++) {
     const to = n === 1 ? first : path.join(path.dirname(first), `model-notes-${n}.md`);
     try {
@@ -100,6 +113,8 @@ function keepUserNotes(installedPath) {
     // Only a missing file may read as 'none'. Named mutant "NOTESREADERR": always 'none'; reddens "an old file that cannot be read gives failed".
     return error.code === 'ENOENT' ? { status: 'none' } : { status: 'failed', error };
   }
+  // Named mutant "NOTESEMPTY": drop this line; reddens "an old file that is only whitespace has nothing to keep".
+  if (!bytes.toString('utf8').trim()) { return { status: 'none' }; }
   if (isShipped(bytes)) { return { status: 'shipped' }; }
   try {
     return { status: 'moved', to: saveCopy(bytes, installedPath) };
@@ -116,14 +131,14 @@ function keepUserNotes(installedPath) {
  * @throws {Error} when the old file could not be kept (it is left untouched) or the copy failed
  */
 function installNotesPage(source, installedPath) {
+  const page = fs.readFileSync(source); // read first: with no new page, nothing is touched
   const kept = keepUserNotes(installedPath);
   // Named mutant "NOTESFAILCOPY": drop the throw; reddens "on failed the old file stays, the warning names it and the file counts as failed".
   if (kept.status === 'failed') { throw new Error(`${installedPath} was left as it was: ${kept.error.message}`); }
   if (kept.status === 'moved') { console.log(`[amicus] Your model notes are now in ${kept.to}. Upgrades never change that file.`); }
-  // Removes the name, not what it points at: copying onto a link would write through it.
-  // Named mutant "NOTESTHROUGH": drop the rm; reddens "a second name for the same file (hard link) is not written through".
-  fs.rmSync(installedPath, { force: true });
-  fs.copyFileSync(source, installedPath);
+  // Atomic: a failed write leaves the old page, and the rename replaces a link instead of writing through it.
+  // Named mutant "NOTESTHROUGH": use fs.writeFileSync; reddens "a second name for the same file (hard link) is not written through".
+  writeFileAtomic(installedPath, page);
 }
 
 module.exports = { keepUserNotes, installNotesPage };

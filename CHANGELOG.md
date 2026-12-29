@@ -9,8 +9,10 @@ All notable changes to Amicus are documented here. Format follows
 
 - **Upgrades now deliver new model notes, and your own notes move to the config folder.** Every install replaces the
   council skill's `MODEL-NOTES.md`. If you had edited it, it is first copied to `model-notes.md` in the amicus config
-  folder (`~/.config/amicus` by default), and the install prints where. Upgrades never change that file. If the copy
-  cannot be made, your file is left as it was and the install warns you. (#380)
+  folder (`~/.config/amicus` by default), or to `model-notes-2.md` (then `-3`, and so on) if that file already holds
+  something else. Upgrades never change those files. If the copy cannot be made, your file is left as it was. npm hides
+  install output by default, so look in the config folder rather than waiting for a message; `amicus init` does the
+  same step and shows its messages. (#380)
 - **The shipped model notes are one page.** `MODEL-NOTES.md` now holds only what was measured about named models on
   councils. The general rules, the older notes and the changelog are gone from it. (#380)
 - **The council skill reads both files and writes only yours.** Before a launch it reads the shipped page and your own

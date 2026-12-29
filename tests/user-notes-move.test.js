@@ -7,7 +7,9 @@ const { keepUserNotes } = require('../src/utils/user-notes-move');
 const { installCouncilSkill } = require('../src/utils/claude-register');
 
 const RELEASED = fs.readFileSync(path.join(__dirname, 'fixtures', 'model-notes-4.25.0.md'));
-const MARKED = '<!-- amicus-shipped-notes: test page -->\n# MODEL-NOTES\n';
+const sha = (text) => require('crypto').createHash('sha256').update(text.replace(/\r/g, '')).digest('hex');
+const BODY = '# Model notes\n\n- a fact\n';
+const MARKED = `<!-- amicus-shipped-notes sha256=${sha(BODY)}: test page -->\n${BODY}`;
 const MINE = Buffer.from('# mine\r\ngemini is slow\r\n');
 
 let root; let configDir; let installed; let saved;
@@ -41,6 +43,57 @@ describe('keepUserNotes', () => {
     put(installed, text);
     expect(keepUserNotes(installed)).toEqual({ status: 'shipped' });
     expect(userFiles()).toEqual([]);
+  });
+
+  test('a marked page with Windows line endings is shipped', () => {
+    put(installed, MARKED.replace(/\n/g, '\r\n'));
+    expect(keepUserNotes(installed)).toEqual({ status: 'shipped' });
+  });
+
+  test.each([
+    ['with a lesson added', `${MARKED}- my lesson\n`],
+    ['with no fingerprint', '<!-- amicus-shipped-notes: test page -->\n# Model notes\n'],
+    ['with an unreadable fingerprint', MARKED.replace(/sha256=\w{8}/, 'sha256=????????')],
+    ['with no line break at all', MARKED.split('\n')[0]],
+  ])('a marked page %s is the user\'s', (_n, text) => {
+    put(installed, text);
+    expect(keepUserNotes(installed)).toEqual({ status: 'moved', to: userFile() });
+    expect(fs.readFileSync(userFile(), 'utf8')).toBe(text);
+  });
+
+  test.each([['empty', ''], ['only whitespace', '\uFEFF \r\n\t\n']])('an old file that is %s has nothing to keep', (_n, text) => {
+    put(installed, text);
+    expect(keepUserNotes(installed)).toEqual({ status: 'none' });
+    expect(userFiles()).toEqual([]);
+  });
+
+  test('a config folder given as a relative path gives failed and writes nothing', () => {
+    const relative = `amicus-relative-${process.pid}-${Date.now()}`;
+    process.env.AMICUS_CONFIG_DIR = relative;
+    put(installed, MINE);
+    try {
+      const kept = keepUserNotes(installed);
+      expect(kept.status).toBe('failed');
+      expect(kept.error.message).toMatch(/AMICUS_CONFIG_DIR must be an absolute path/);
+      expect(fs.existsSync(relative)).toBe(false);
+    } finally {
+      fs.rmSync(relative, { recursive: true, force: true });
+    }
+  });
+
+  test('the config folder is made private to the user', () => {
+    const mkdir = jest.spyOn(fs, 'mkdirSync');
+    put(installed, MINE);
+    mkdir.mockClear();
+    keepUserNotes(installed);
+    expect(mkdir).toHaveBeenCalledWith(configDir, { recursive: true, mode: 0o700 });
+  });
+
+  test('a cleanup that fails does not hide the real error', () => {
+    put(installed, MINE);
+    jest.spyOn(fs, 'fsyncSync').mockImplementation(() => { throw new Error('disk full'); });
+    jest.spyOn(fs, 'unlinkSync').mockImplementation(() => { throw new Error('busy'); });
+    expect(keepUserNotes(installed).error.message).toBe('disk full');
   });
 
   test.each([
@@ -141,6 +194,31 @@ describe('installCouncilSkill and the old notes', () => {
     expect(page()).toBe(MARKED);
     expect(userFiles()).toEqual([]);
     expect(logs).not.toHaveBeenCalledWith(expect.stringContaining('Your model notes'));
+  });
+
+  test('a lesson added to the installed page is in the config folder after the next install', () => {
+    installCouncilSkill(source);
+    fs.appendFileSync(installed, '- my lesson\n');
+    installCouncilSkill(source);
+    expect(page()).toBe(MARKED);
+    expect(fs.readFileSync(userFile(), 'utf8')).toBe(`${MARKED}- my lesson\n`);
+  });
+
+  test('a missing source page leaves the old page where it is', () => {
+    fs.rmSync(path.join(source, 'MODEL-NOTES.md'));
+    put(installed, RELEASED);
+    installCouncilSkill(source);
+    expect(fs.readFileSync(installed).equals(RELEASED)).toBe(true);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('MODEL-NOTES.md'));
+  });
+
+  test('a write that fails leaves the old page where it is, and no temp file', () => {
+    put(installed, RELEASED);
+    jest.spyOn(fs, 'renameSync').mockImplementation(() => { throw new Error('no space'); });
+    installCouncilSkill(source);
+    expect(fs.readFileSync(installed).equals(RELEASED)).toBe(true);
+    expect(fs.readdirSync(path.dirname(installed)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('no space'));
   });
 
   test('a second install changes neither file', () => {

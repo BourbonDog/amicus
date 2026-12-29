@@ -58,7 +58,7 @@ describe('postinstall skill installation', () => {
       expect(fs.readFileSync(path.join(homeDir, 'config', 'model-notes.md'), 'utf-8')).toBe('USER LEARNED DATA');
       expect(fs.readFileSync(path.join(councilDest(), 'MODEL-NOTES.md'), 'utf-8')).not.toBe('USER LEARNED DATA');
     } finally {
-      process.env.AMICUS_CONFIG_DIR = savedConfigDir;
+      if (savedConfigDir === undefined) { delete process.env.AMICUS_CONFIG_DIR; } else { process.env.AMICUS_CONFIG_DIR = savedConfigDir; }
     }
   });
 
