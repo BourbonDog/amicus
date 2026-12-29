@@ -77,13 +77,14 @@ describe('seatFactsOf', () => {
     expect(Object.keys(b)).toEqual(['model', 'alias', 'delivered', 'retried', 'conformance']);
   });
 
-  test('with web search and no page tool, nothing is said of pages not opened', () => {
+  test('with web search and no page tool, nothing is said of pages', () => {
     const input = { runStats: [row('a')], sources: [web('a', { searches: { ok: 2, failed: 0 }, cited: cites('search', 'none') })], pageTool: false };
-    expect(seatFactsOf(input)[0]).toEqual({ model: 'a', alias: 'a', delivered: true, retried: false, conformance: 'clean', searches: { ok: 2, failed: 0 }, pagesOpened: 0, cited: 2 });
+    expect(seatFactsOf(input)[0]).toEqual({ model: 'a', alias: 'a', delivered: true, retried: false, conformance: 'clean', searches: { ok: 2, failed: 0 } });
     expect(textsOf(input)).toEqual([]);
   });
 
-  test.each([['openai/gpt-5', 'openrouter/openai/gpt-5'], ['anthropic/claude-opus-4-8', 'openrouter/anthropic/claude-opus-4.8']])(
+  const opus = require('../../src/utils/curated-models').toGatewayRoutes().opus; // its two ids differ in more than the prefix
+  test.each([['openai/gpt-5', 'openrouter/openai/gpt-5'], [opus.direct, opus.openrouter]])(
     'one model reached by two routes is one model: %s and %s', (direct, routed) => {
       const judge = row('a', { role: 'judge', resolvedModel: routed });
       expect(seatFactsOf({ runStats: [row('a', { conformance: 'repaired', resolvedModel: direct }), judge] })[0].conformance).toBe('repaired');
@@ -91,6 +92,12 @@ describe('seatFactsOf', () => {
       expect(seatFactsOf({ runStats: [row('a', { waveId: 'r-s1r1', resolvedModel: direct }), first] })[0].retried).toBe(true);
       expect(seatFactsOf({ runStats: [lost('a'), first, { ...first, resolvedModel: direct }], seats: buildSeats(['a']) })[0].model).toBe(routed);
     });
+
+  // Named mutant "DOTISDASH": compare the ids with every dot written as a dash.
+  test('two models whose names differ only in a dot and a dash are two models', () => {
+    const judge = row('a', { role: 'judge', resolvedModel: 'vendor/model-3-2' });
+    expect(seatFactsOf({ runStats: [row('a', { conformance: 'repaired', resolvedModel: 'vendor/model-3.2' }), judge] })[0].conformance).toBe('none');
+  });
 
   describe('model: the one that ran, else the one its failed first attempt names, else the name on the bench', () => {
     const failed = (resolvedModel, waveId) => ({ ...superseded('a', waveId), resolvedModel });
@@ -249,14 +256,18 @@ describe('a whole run', () => {
   });
 
   // Named mutant "PAGETOOLUNWIRED": drop `pageTool` from run-finish.js's call.
-  // Named mutant "AGENTNOPAGES": drop its `Boolean(o.agent) ||`.
+  // Named mutant "AGENTNOPAGES": drop its second half, the opened page. Named mutant "AGENTPAGES": `Boolean(o.agent)` for that half.
+  // Named mutant "NULLROW": drop its `s &&`; reddens the "opened one" row, where the first seat's record is malformed.
   test.each([
-    ['web search alone: only the refused search is a lesson', { tools: ['websearch'] }, ['searches-refused']],
+    ['web search alone: only the refused search is a lesson', { tools: ['websearch'] }, ['searches-refused'], ''],
     // Named mutant "REQUESTEDTOOLS": `o.tools` for `o.seatTools` in run-finish.js; reddens the next row.
-    ['a task run\'s default tools can open pages', { tools: undefined, intent: 'task' }, ['searches-refused', 'pages-not-opened']],
-    ['the engine\'s own agent can open pages', { tools: undefined, agent: 'Build', intent: 'task' }, ['searches-refused', 'pages-not-opened']],
-  ])('%s', async (_name, over, kinds) => {
-    const { doc } = await run({ ...happy, 'abc123-s1': o => okWave(o.models.map(m => (m === 'gpt' ? unopened(m) : mkLeg(m, review(m))))),
+    ['a task run\'s default tools can open pages', { tools: undefined, intent: 'task' }, ['searches-refused', 'pages-not-opened'], ''],
+    ['--agent, and no seat opened a page: they may have had no tool for it', { tools: undefined, agent: 'Build', intent: 'task' }, ['searches-refused'], ''],
+    ['--agent, and another seat opened one', { tools: undefined, agent: 'Build', intent: 'task' }, ['searches-refused', 'pages-not-opened'], 'opened'],
+    ['--agent, and another seat\'s page failed', { tools: undefined, agent: 'Build', intent: 'task' }, ['searches-refused'], 'failed'],
+  ])('%s', async (_name, over, kinds, status) => {
+    const other = m => ({ ...mkLeg(m, review(m)), ...(status && m === 'gemini' && { sources: {} }), ...(status && m === 'qwen' && { sources: { searches: { ok: 0, failed: 0 }, pages: [{ url: 'https://site.org/9', status }], cited: [] } }) });
+    const { doc } = await run({ ...happy, 'abc123-s1': o => okWave(o.models.map(m => (m === 'gpt' ? unopened(m) : other(m)))),
       ...(over.intent && { 'abc123-ch1': () => okWave([mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged')]) }) }, over);
     expect(doc.lessons.map(l => l.kind)).toEqual(kinds);
   });

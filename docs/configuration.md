@@ -944,7 +944,7 @@ the code wins; file an issue.
 Everything lives under `~/.config/amicus/` (`getConfigDir()` in `src/utils/config.js`):
 
 - **Override:** set `AMICUS_CONFIG_DIR` to relocate the tree (not `.env`: that is `AMICUS_ENV_DIR`) — catalog, session index,
-  both ledgers. Useful for isolated test environments.
+  run records. Useful for isolated test environments.
 - **Legacy fallback — removed in v2.0.0:** `getConfigDir()` no longer falls back to
   `~/.config/sidecar/` at all. Through v1.x, config data was auto-migrated forward on every run
   (a one-time, non-destructive copy into `~/.config/amicus/` the first time it didn't exist yet),
@@ -1197,7 +1197,7 @@ run"](./troubleshooting.md#mcp-run-fails-with-budget-gate-refused-the-run).
 | MCP registration in Claude Desktop / Cowork | `claude_desktop_config.json` → `mcpServers.amicus` (macOS: `~/Library/Application Support/Claude/`; Windows: `%APPDATA%\Claude\`; Linux: `~/.config/claude/`) | Written by `registerClaudeDesktop()`, same reasoning. Remove the `amicus` key under `mcpServers` by hand. |
 | The chat skill | `~/.claude/skills/sidecar/` | Copied by `installSkill()`. Delete the directory. |
 | The council skill | `~/.claude/skills/second-opinion/` | Copied by `installCouncilSkill()`. Delete the directory. Every install replaces the files in it, `MODEL-NOTES.md` included; if you had edited that one, the install first copies it to `model-notes.md` in the config folder (`model-notes-2.md`, then `-3`, and so on, if that file already holds something else). |
-| The entire config tree | `~/.config/amicus/` (keys, config, catalog cache, both ledgers, your model notes, session index) | Never touched by npm at all — it's outside the package's install footprint by design (so an uninstall doesn't silently delete your API keys, model notes or history). Delete the directory yourself: `rm -rf ~/.config/amicus` (macOS/Linux) or `Remove-Item -Recurse -Force $HOME\.config\amicus` (PowerShell). |
+| The entire config tree | `~/.config/amicus/` (keys, config, catalog cache, run records, your model notes, session index) | Never touched by npm at all — it's outside the package's install footprint by design (so an uninstall doesn't silently delete your API keys, model notes or history). Delete the directory yourself: `rm -rf ~/.config/amicus` (macOS/Linux) or `Remove-Item -Recurse -Force $HOME\.config\amicus` (PowerShell). |
 | Per-project session data | `<project>/.claude/amicus_sessions/` in every project you ran Amicus from | Also outside npm's footprint — it lives inside *your* project directories, not the package. Delete per-project if you want it gone. |
 
 If you plan to reinstall later, leaving `~/.config/amicus/` in place is the point — your keys,

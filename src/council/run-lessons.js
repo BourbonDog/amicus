@@ -7,6 +7,7 @@
 
 const { isBenchRole } = require('./verdict-seats-reviewed');
 const { sanitizeSources } = require('../utils/sources-record');
+const curated = require('../utils/curated-models');
 
 // A retry of one of Stage 1's own waves, as run-retry-group.js :: groupStage1Losses names it: the wave's id and two more characters.
 const RETRY_WAVE = /-(?:s1|c1|l\d+)[ro]1$/;
@@ -15,20 +16,26 @@ const KINDS = ['seat-lost', 'seat-retried', 'answer-repaired', 'answer-unreadabl
 
 const objects = list => (Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object' && !Array.isArray(x));
 const isText = x => typeof x === 'string' && x !== '';
-// One model can be reached directly and through OpenRouter, whose Anthropic ids have a dot for a dash (route-launch.js :: normalizeForModelIndex).
-// Named mutant "ROUTEISMODEL": `a === b`; reddens tests/council/run-lessons.test.js "one model reached by two routes is one model".
-const plainId = id => String(id).replace(/^openrouter\//, '').toLowerCase().replace(/\./g, '-');
-const sameModel = (a, b) => plainId(a) === plainId(b);
+// One model can be reached directly and through OpenRouter. The first half is for two ids that are not on record.
+// Named mutant "ROUTEISMODEL": `a === b` alone; reddens tests/council/run-lessons.test.js "one model reached by two routes is one model".
+const sameModel = (a, b) => a === b || curated.sameModel(a, b);
 
-/** The web fields of one seat, from its checked sources row. A seat that had no tool to open a page is not measured on it. */
+/** The web fields of one seat, from its checked sources row. A seat that had no tool to open a page has none about pages. */
 function webFactsOf({ searches, pages, cited }, pageTool) {
   return {
     searches,
+    // All three or none, so that their sums in `council stats` cover the same seats.
+    // Named mutant "NOPAGETOOL": `true` for `pageTool`; reddens tests/council/run-lessons.test.js "with web search and no page tool, nothing is said of pages".
+    ...(pageTool && pageFactsOf(pages, cited)),
+  };
+}
+
+function pageFactsOf(pages, cited) {
+  return {
     pagesOpened: pages.filter(p => p.status === 'opened').length,
     cited: cited.length,
     // Named mutant "ELSEWHERECOUNTED": `c.seen !== 'opened'`; reddens tests/council/run-lessons.test.js "the web fields: searches, pages opened, addresses cited; elsewhere and failed are not "not opened"".
-    // Named mutant "NOPAGETOOL": drop the `pageTool` test; reddens the same file's "with web search and no page tool, nothing is said of pages not opened".
-    ...(pageTool && { citedNotOpened: cited.filter(c => c.seen === 'search' || c.seen === 'none').length }),
+    citedNotOpened: cited.filter(c => c.seen === 'search' || c.seen === 'none').length,
   };
 }
 

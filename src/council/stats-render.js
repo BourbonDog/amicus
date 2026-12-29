@@ -3,6 +3,7 @@
 // The text of `amicus council stats`. Moved from cli-handlers-council.js (size gate), with the task-run table added.
 
 const { safeFragment } = require('../utils/text-sanitize');
+const { runText } = require('./run-text'); // safeFragment alone keeps zero-width and tag characters
 
 function renderStats(agg, taskRuns = [], taskRunsError) {
   // With an unreadable record there may be task runs, so the first line must not deny them either.
@@ -29,9 +30,11 @@ function renderReliability(agg, hasTaskRuns) {
   // v4.7 GOA-7 D10: group keys may be executable ids (>16 chars) — size the
   // model column to the longest key; legacy (alias-keyed) groups get a notes
   // marker beside low-N.
-  const w = Math.max(16, ...agg.map(a => String(a.model).length));
+  // Named mutant "RAWREVIEWNAME": `String(a.model)`; reddens tests/council/task-record.test.js "a model name cannot break the review table either".
+  const names = agg.map(a => runText(String(a.model)));
+  const w = Math.max(16, ...names.map(n => n.length));
   return 'model'.padEnd(w) + ' runs  avg-cred  confirm  fact-err  notes\n' +
-    agg.map(a => `${String(a.model).padEnd(w)} ${String(a.runs).padStart(4)}  ` +
+    agg.map((a, i) => `${names[i].padEnd(w)} ${String(a.runs).padStart(4)}  ` +
       `${fmt(a.avgStreetCredPeersOnly)}     ${fmt(a.lifetimeConfirmRate)}    ${fmt(a.lifetimeFactErrorRate)}` +
       `${a.lowN ? '   low-N' : ''}${a.legacy ? '   legacy' : ''}`).join('\n') + '\n';
 }
@@ -41,7 +44,7 @@ function renderTaskRuns(rows) {
   // Named mutant "HEADINGALWAYS": drop this line; reddens tests/council/task-record.test.js "with no file: no taskRuns key, and the text is what it was, byte for byte".
   if (!rows.length) { return ''; }
   // Named mutant "RAWNAME": `r.model`; reddens tests/council/task-record.test.js "a model name cannot break the table".
-  const names = rows.map(r => safeFragment(r.model));
+  const names = rows.map(r => safeFragment(runText(r.model)));
   const w = Math.max(16, ...names.map(n => n.length));
   const count = (v, width) => String(v === null ? '—' : v).padStart(width);
   return '\nTask runs (what each seat did; no peer ranking, and not counted above)\n'
