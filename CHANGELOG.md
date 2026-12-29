@@ -12,6 +12,11 @@ All notable changes to Amicus are documented here. Format follows
   `amicus_wait` return them with `notesFile`, the path of your own model notes, so that your agent can offer you a
   note. Only a run that reached its verdict has them, no model in the run is shown them, and reliability numbers do not change. See
   [docs/council.md § amicus council run](./docs/council.md#amicus-council-run). (#380)
+- **`amicus council stats` shows task runs, under their own heading.** For each model: runs, seats that delivered,
+  retries, and web addresses cited and never opened. There is no peer ranking and nothing here counts toward
+  reliability. The MCP tool `amicus_council_stats` returns the same rows as `taskRuns`. The record is kept on your
+  machine, in `council-task-runs.jsonl` in the config folder. See
+  [docs/council.md § amicus council stats](./docs/council.md#amicus-council-stats). (#380)
 
 ## [4.25.0] - 2026-12-29
 

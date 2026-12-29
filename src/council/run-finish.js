@@ -16,6 +16,7 @@ const { lateErrorRowsOf } = require('./report-lost-rows'); // N-01
 const { formatDegrade } = require('../utils/degrade');
 const { residualRiskNote } = require('./residual-risk');
 const { seatFactsOf, lessonsOf } = require('./run-lessons');
+const { appendTaskRows } = require('./task-record');
 
 /**
  * Build the final tally, gate the ledger append, write tally+verdict
@@ -108,8 +109,14 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   // Issue 380: for the host, in run.json only, and after every prompt was sent.
   // Named mutant "LESSONSEMPTY": drop the length test; reddens tests/council/run-lessons.test.js "a clean run has no lessons key, and its status has neither field".
   // Named mutant "SEATSUNWIRED": drop `seats: o.seats`; reddens the same file's "twins, the first one dead after two attempts: its loss and its twin's pages each name the right seat".
-  const lessons = lessonsOf(seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats }), { intent: o.intent });
+  const facts = seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats });
+  const lessons = lessonsOf(facts, { intent: o.intent });
   if (lessons.length) { runState.checkpoint(o.runDir, { lessons }); }
+  if (o.intent === 'task') {
+    // Issue 380: a task run keeps facts about its seats, in a file of its own (never the reliability ledger).
+    try { appendTaskRows({ runId: record.meta.runId, date: record.meta.date, facts }); }
+    catch (e) { process.stderr.write(`Notice: council task-run record not written: ${e.message}\n`); }
+  }
   runState.updateStage(o.runDir, 'verdict', { status: 'complete', completedAt: now() });
   emitStageStarted(o.runDir, o.runId, 'verdict', null, o.follow);
   emitStageTerminal(o.runDir, o.runId, 'verdict', 'complete', null, o.follow);

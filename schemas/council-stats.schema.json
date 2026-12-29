@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/BourbonDog/amicus/main/schemas/council-stats.schema.json",
   "title": "amicus council-stats document",
-  "description": "Ledger-derived reviewer reliability (`council stats --json`, amicus_council_stats). v2 wraps the pre-4.0 bare array in {schemaVersion, type, models} — THE one breaking council shape change.",
+  "description": "Ledger-derived reviewer reliability, plus the task-run record (`council stats --json`, amicus_council_stats). v2 wraps the pre-4.0 bare array in {schemaVersion, type, models} — THE one breaking council shape change.",
   "type": "object",
   "required": ["schemaVersion", "type", "models"],
   "properties": {
@@ -29,6 +29,26 @@
             "type": "boolean",
             "description": "True when every row in the group lacks resolvedModel — alias-keyed history from before resolved-id segmentation, or leg-less rows whose resolution is unknowable (v4.7 GOA-7, spec R2)."
           }
+        }
+      }
+    },
+    "taskRuns": {
+      "type": "array",
+      "description": "Issue 380: what each seat did in task runs, per model: sums only, no peer ranking, not reliability. The key is absent when there is no record.",
+      "items": {
+        "type": "object",
+        "required": ["model", "runs", "lowN", "seats", "delivered", "retried", "conformance", "pagesOpened", "cited", "citedNotOpened"],
+        "properties": {
+          "model": { "type": "string" },
+          "runs": { "type": "number", "description": "Distinct task runs." },
+          "lowN": { "type": "boolean" },
+          "seats": { "type": "number", "description": "Seats this model filled; twins in one run count twice." },
+          "delivered": { "type": "number" },
+          "retried": { "type": "number" },
+          "conformance": { "type": "object" },
+          "pagesOpened": { "type": ["number", "null"], "description": "Summed over the seats that have web facts; null when none has." },
+          "cited": { "type": ["number", "null"] },
+          "citedNotOpened": { "type": ["number", "null"] }
         }
       }
     }

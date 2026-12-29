@@ -456,7 +456,7 @@ a `--- THE BRIEFING (what every response was asked to do) ---` section — judge
 the work was done* without the ask — and that section is fenced as reference material, because it is
 the first time briefing text reaches a judge in band.
 
-**Task runs write no reliability rows, and say so.** Two gates enforce it (the engine's own append
+**Task runs write no reliability rows, and say so.** (They have a separate record of facts, shown by [`amicus council stats`](#amicus-council-stats).) Two gates enforce it (the engine's own append
 and `amicus council tally`'s), and `council tally` refuses a `meta.intent` that is neither spelling
 rather than letting a near-miss slide into the ledger. Where the skip is **load-bearing** it is
 **announced, and the announcement does not degrade the run** — a `Note:` record on the
@@ -2160,6 +2160,21 @@ fallback promotion launches `aliases[0]`.
 | `conformance` | Tally of `{clean, repaired, unstructured, none}` counts — how often this model's Stage-1 findings JSON needed a repair re-prompt. `none` counts the ledger rows whose deciding legs all produced nothing to check (a row's bench legs decide it, or its chair legs when it has no bench leg; a leg produces nothing when, for example, it dies or times out, or it is a Stage-1 seat that answers only in its reasoning channel); ledger rows written by earlier releases recorded those as `clean`. |
 | `aliases` | Every alias (row-level `model` value) observed for this group, most recently observed first (v4.7). `aliases[0]` is the launch-preferred name. |
 | `legacy` | `true` when every row in the group lacks `resolvedModel` — alias-keyed history from before resolved-id segmentation, or leg-less rows whose resolution is unknowable (v4.7). Omitted (not `false`) when the group has any resolved rows. |
+
+**Task runs have a record of their own.** A task run adds no reliability row, because peers ranking answers is not
+defect finding. When a task run reaches its verdict, each seat's facts are appended to `council-task-runs.jsonl`
+in the config folder, one line per seat, with lens runs included. `council stats` sums them per model under the
+heading `Task runs (what each seat did; no peer ranking, and not counted above)`, and `--json` and
+`amicus_council_stats` carry the same rows as `taskRuns` (no key when there is nothing to show). Chair choice and
+`amicus doctor` do not read the file.
+
+| `taskRuns` field | Meaning |
+|---|---|
+| `runs` | Distinct task runs. `lowN` is `true` under 3. |
+| `seats`, `delivered` | Seats the model filled, and how many delivered an answer (`delivered n/m` in the text table). |
+| `retried` | Seats that were run a second time. |
+| `conformance` | Tally of `{clean, repaired, unstructured, none}`, as above. |
+| `pagesOpened`, `cited`, `citedNotOpened` | Summed over the seats that have web facts; `null` when none has. |
 
 This is the data source the `second-opinion` skill's Stage 0 model recommendations and the
 `MODEL-NOTES.md` quantitative table both read — **never hand-edit reliability numbers there**;

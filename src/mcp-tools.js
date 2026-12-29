@@ -526,8 +526,9 @@ function getTools() {
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description:
       'Per-model reviewer reliability derived from the append-only council ledger ' +
-      '(avg peers-only street-cred, lifetime confirm/fact-error rates). Read-only; ' +
-      'no inputs required.',
+      '(avg peers-only street-cred, lifetime confirm/fact-error rates). ' +
+      '`taskRuns`, when present, is what each seat did in task runs: counts only, no peer ranking, ' +
+      'not part of the reliability numbers. Read-only; no inputs required.',
     inputSchema: {
       project: z.string().optional().describe('Optional project directory path.'),
     },

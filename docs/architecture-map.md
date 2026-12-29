@@ -112,8 +112,10 @@ src/
 │   ├── seats.js
 │   ├── source-lines.js  # The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure.
 │   ├── stage1-bind.js
+│   ├── stats-render.js
 │   ├── street-cred.js
 │   ├── tally.js
+│   ├── task-record.js
 │   ├── tool-output-glob.js
 │   ├── tree-default-text.js  # #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for)
 │   ├── tree-exclude.js  # #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir`
@@ -837,8 +839,10 @@ evals/
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
 | `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `READERS`, `describeSources()`, `plural()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
+| `council/stats-render.js` |  | `renderStats()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
+| `council/task-record.js` |  | `TASK_FILE`, `appendTaskRows()`, `taskStats()` |
 | `council/tool-output-glob.js` |  | `engineToolOutputGlob()`, `engineHomeDir()`, `sealedExternalDirectory()` |
 | `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `localToolsSkipped()`, `localToolsReason()`, `HOME_REASON` |
 | `council/tree-exclude.js` | #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir` | `makeExcluder()`, `physical()` |
