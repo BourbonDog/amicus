@@ -261,8 +261,8 @@ gives that to the seat.
   to anyone. Neither is a short file of another type, or a page that asks for a sign-in (HTTP 401 or 407).
 - **To whom:** [Parallel](https://parallel.ai) (`search.parallel.ai`) and
   [Firecrawl](https://www.firecrawl.dev) (`mcp.firecrawl.dev`). For a web page Parallel is asked first, for a
-  PDF Firecrawl. The other one is asked only when the first gives no usable text. You need no key or
-  account for either.
+  PDF Firecrawl. The other one is asked only when the first gives no usable text or, for a nearly empty page,
+  no more text than the page itself had. You need no key or account for either.
 - **Free use:** each service has a free tier that needs no account, and amicus uses it when you have no key
   for that service. Nothing is billed for it. Each service sets the limits of its free tier and can change
   them; past them it refuses more pages for a while. With an account, each also gives some free use every
@@ -278,7 +278,8 @@ gives that to the seat.
   Firecrawl; one with a parameter whose name says it is a secret or a session id (`token`, `api_key`,
   `signature`, `sessionid` and the like); and one on your own machine or a private network, or whose host
   name your machine cannot look up. When the page redirects, this is also checked for
-  every address amicus opens on the way.
+  every address amicus opens on the way. The service opens the page itself, though: a site can redirect it to
+  another address, which amicus does not see and cannot check.
 - **The limit of that check:** other secrets are recognized only by the name beside them. A secret in the path
   itself, as in some private share links, or under a name like `code` or `ticket`, is still sent. So is a local provider's
   key there, unless amicus knows its form.

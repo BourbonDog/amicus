@@ -619,7 +619,7 @@ environment is still used for Exa searches, with that risk.
 When a page that a council seat opens with `webfetch` fails, is nearly empty or is a PDF, amicus gets its
 text from an outside service: [Parallel](https://parallel.ai) or [Firecrawl](https://www.firecrawl.dev). No
 key is needed: each has a free tier, with limits. For a web page Parallel is asked first, for a PDF Firecrawl, and the other one only when the
-first gives no usable text. Pages that open normally are not sent anywhere. A run that can use the page
+first gives no usable text, or no more than a nearly empty page already had. Pages that open normally are not sent anywhere. A run that can use the page
 reader says so in one `Notice:`.
 
 **What is sent.** The page's address, without the part after `#`, and your key for that service if there

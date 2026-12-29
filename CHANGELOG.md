@@ -15,7 +15,8 @@ turn the page reader off. See Changed.
 
 - **A page reader for council seats.** When a page a seat opens with `webfetch` fails, is a nearly empty web page
   (HTML with under 200 characters of text) or is a PDF, amicus gets its text from an outside service: Parallel first for web pages, Firecrawl first for
-  PDFs, and the other one when the first has no usable text. You need no key: both have a free tier, with limits. A seat can ask for 8 pages, each service has
+  PDFs, and the other one when the first has no usable text, or no more than a nearly empty page already had. You need no
+  key: both have a free tier, with limits. A seat can ask for 8 pages, each service has
   20 seconds, and Firecrawl reads the first 30 pages of a PDF. The `pageReader` setting takes `"auto"`, `"parallel"`,
   `"firecrawl"` or `"off"`. It needs OpenCode's config folder to be prepared, and stays off where it cannot be, for
   example without access to npm. See [docs/configuration.md § Page reader](./docs/configuration.md#page-reader-pagereader). (#377)
@@ -37,7 +38,7 @@ turn the page reader off. See Changed.
   gets the page's address without the part after `#`, and your key for it if there is one, and fetches the page itself.
   Pages that open normally are not sent. An address that amicus sees holds a password or a secret, or that is private, is
   not sent, but a secret in the path or under an ordinary name can be. When a page redirects, amicus checks every address it
-  opens on the way. **To turn it off,** set `"pageReader": "off"` in
+  opens on the way, but not where the service itself is redirected. **To turn it off,** set `"pageReader": "off"` in
   `~/.config/amicus/config.json`; `"webSearch": "off"` also does it, unless you have set `pageReader`. A council whose models are all
   local does not use it by default. Judges, the chair, `amicus start`, `amicus fanout` and runs with `--agent` never do.
   See [PRIVACY.md](./PRIVACY.md#page-reader). (#377)

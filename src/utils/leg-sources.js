@@ -181,12 +181,13 @@ function fullness(page) {
   return page.truncated ? Infinity : page.chars || 0;
 }
 
-/** Whether `page` stands for its address in place of `before`: one an outside reader read, as the report must name it; else the fuller. */
-function counts(page, before) {
-  const [read, readBefore] = [page, before].map(p => READERS.includes(p.by));
-  // Named mutant "READERHIDDEN": drop this line; reddens tests/leg-sources.test.js "opened by itself and through a page reader, in either order: ...".
-  if (read !== readBefore) { return read; }
-  return fullness(page) > fullness(before);
+/** One row for two results of an address: the fuller, under the name of an outside reader if one read either, as the report must name it. */
+function merged(before, page) {
+  // Named mutant "SOURCESLASTWINS": `const row = page;`; reddens tests/leg-sources.test.js "a page that failed and then opened is one opened page, in its first place; not the other way round".
+  const row = fullness(page) > fullness(before) ? page : before;
+  // Named mutant "READERHIDDEN": `return row;`; reddens tests/leg-sources.test.js "opened by itself and through a page reader, in either order: ...".
+  const reader = [row, before, page].find(p => READERS.includes(p.by));
+  return reader ? { ...row, by: reader.by } : row;
 }
 
 /**
@@ -234,8 +235,7 @@ function summarizeSources({ toolCalls, text, briefing }) {
     if (name !== 'webfetch' || !outcome.url) { continue; }
     const key = addressKey(outcome.url);
     const before = pages.get(key);
-    // Named mutant "SOURCESLASTWINS": `if (true)`; reddens tests/leg-sources.test.js "a page that failed and then opened is one opened page, in its first place; not the other way round".
-    if (!before || counts(outcome, before)) { pages.set(key, pageOf(outcome)); }
+    pages.set(key, before ? merged(before, pageOf(outcome)) : pageOf(outcome));
   }
   const keysWith = status => new Set([...pages.values()].filter(p => p.status === status).flatMap(p => addressKeys(p.url)));
   const sets = { opened: keysWith('opened'), failed: keysWith('failed'), search: searched, elsewhere };
