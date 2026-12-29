@@ -1,4 +1,4 @@
-<!-- amicus-shipped-notes sha256=a516a6d4f4d7b172d46f3b4f73edbeb4972e106407eccc01a27babf344929d6a: amicus replaces this file on every install and upgrade. Keep your own notes in model-notes.md in the amicus config folder (~/.config/amicus by default). -->
+<!-- amicus-shipped-notes sha256=8e0138e0dd57aceea283a46cd5efb1bb11e14d4edeb9ac033c8cd9f470e8ead9: amicus replaces this file on every install and upgrade. Keep your own notes in model-notes.md in the amicus config folder (~/.config/amicus by default). -->
 # Model notes
 
 What we measured about named models on councils. One page on purpose. A note counts only for the model ID it names: an alias can move to another model. A leading `openrouter/` is the route, not part of the ID. Reliability numbers come from `amicus council stats`.
@@ -11,11 +11,11 @@ What we measured about named models on councils. One page on purpose. A note cou
 
 ## When the briefing is long
 
-- **`moonshotai/kimi-k3`:** a 21 KB briefing ran clean. Over about 60 KB its first words came after 281 and 324 seconds, at the 300-second limit for a silent seat.
+- **`moonshotai/kimi-k3`:** one run each: a 21 KB briefing ran clean (2026-10-31); on two of over 60 KB (2026-11-02) its first words came after 281 and 324 seconds, at the 300-second limit for a silent seat.
 - **`qwen/qwen3.8-27b`: not on very long briefings.** Two rounds on a 245 KB briefing, 2026-12-07: it spent its whole output on reasoning and wrote no review.
 - **`google/gemini-4-hydrogen`:** two rounds on briefings of about 240 KB, December 2026: no lost seat. It was the costliest seat of its bench in the first.
 
-## Design and process documents (three councils on one spec, 31 October to early November 2026)
+## Design and process documents (three councils on one spec, 31 October to 2 November 2026)
 
 - **`moonshotai/kimi-k3`:** first or tied for first in all three, with the deepest security findings. Two of its flat claims about how a platform works were wrong.
 - **`google/gemini-3.1-pro-preview`: do not seat it.** Last in two of the three. It stated outdated platform facts with high confidence, and listed what the spec says instead of what is wrong with it.
