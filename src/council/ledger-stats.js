@@ -95,6 +95,7 @@ function deriveReliability(opts = {}) {
  */
 function buildStatsDoc(models, taskRuns = []) {
   const { COUNCIL_SCHEMA_VERSION } = require('./tally');
+  // Named mutant "EMPTYKEY": `taskRuns` always; reddens tests/council/task-record.test.js "with no file: no taskRuns key, and the text is what it was, byte for byte".
   return { schemaVersion: COUNCIL_SCHEMA_VERSION, type: 'council-stats', models, ...(taskRuns.length && { taskRuns }) };
 }
 

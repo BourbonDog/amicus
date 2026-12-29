@@ -112,6 +112,9 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   const facts = seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats });
   const lessons = lessonsOf(facts, { intent: o.intent });
   if (lessons.length) { runState.checkpoint(o.runDir, { lessons }); }
+  // Named mutant "REVIEWTOO": `if (true)`; reddens tests/council/task-record.test.js "a review run writes nothing here".
+  // Named mutant "LENSSKIPPED": add `&& !o.lenses`; reddens tests/council/task-record.test.js "a task run with lenses is recorded too".
+  // Named mutant "FAILSTHERUN": drop the try; reddens tests/council/task-record.test.js "a record that cannot be written prints a Notice and does not fail the run".
   if (o.intent === 'task') {
     // Issue 380: a task run keeps facts about its seats, in a file of its own (never the reliability ledger).
     try { appendTaskRows({ runId: record.meta.runId, date: record.meta.date, facts }); }

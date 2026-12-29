@@ -53,7 +53,6 @@ describe('the record', () => {
       conformance: { repaired: 1, none: 1 }, pagesOpened: 2, cited: 3, citedNotOpened: 1 }]);
   });
 
-  // Named mutant "ROWSARERUNS": `runs: rows.length`; reddens this test.
   test('twins in one run are one run and two seats; three runs are not low-N', () => {
     add('r1', fact('m', { seat: 'm#1' }), fact('m', { seat: 'm#2' }));
     expect(taskStats()[0]).toMatchObject({ runs: 1, seats: 2, lowN: true });
@@ -62,7 +61,6 @@ describe('the record', () => {
     expect(taskStats()[0]).toMatchObject({ runs: 3, seats: 4, lowN: false });
   });
 
-  // Named mutant "NOWEBZERO": `0` for `null` in sumOf; reddens this test.
   test('the web sums cover only rows that have them, and are null when none has', () => {
     add('r1', fact('m'), fact('n'));
     add('r2', fact('m', web));
@@ -72,27 +70,23 @@ describe('the record', () => {
     expect(n).toMatchObject({ pagesOpened: null, cited: null, citedNotOpened: null });
   });
 
-  // Named mutant "TORNGLUED": drop `lead`; reddens this test.
   test('a torn last line does not swallow the next row', () => {
     fs.writeFileSync(file(), '{"model":"torn');
     add('r1', fact('m'));
     expect(taskStats().map(r => [r.model, r.seats])).toEqual([['m', 1]]);
   });
 
-  // Named mutant "ANYLINE": drop the model test in readTaskRows; reddens this test.
   test('a line that is not an object, or has no string model, is skipped', () => {
     fs.writeFileSync(file(), ['nonsense', 'null', '7', '"x"', '[]', '{}', '{"model":5}', '{"model":"m","runId":"r1"}'].join('\n') + '\n');
     expect(taskStats().map(r => r.model)).toEqual(['m']);
   });
 
-  // Named mutant "ROWSSEEN": name task-record.js's file in ledger-stats.js (LEDGER_FILE); reddens this test.
   test('chair choice and seat promotion see nothing of it', () => {
     for (const runId of ['r1', 'r2', 'r3']) { add(runId, fact('m', { delivered: false, promoted: true })); }
     expect(deriveReliability()).toEqual([]);
     expect(evaluateSeatPromotion({ getConfigDir: () => dir }).message).toBe('no council runs on the ledger yet');
   });
 
-  // Named mutant "CHAIRREADS": require('./task-record') in chair-fallback.js; reddens this test.
   test('only the run that writes it and the two stats surfaces load the module', () => {
     const src = path.join(__dirname, '..', '..', 'src');
     const users = fs.readdirSync(src, { recursive: true }).map(String).filter(f => f.endsWith('.js'))
@@ -106,14 +100,12 @@ describe('council stats', () => {
   const REVIEW_EMPTY = 'No council runs recorded yet.\n'
     + '(reliability history comes from review runs; task runs never write rows here)\n';
 
-  // Named mutant "EMPTYKEY": always set taskRuns; reddens this test.
   test('with no file: no taskRuns key, and the text is what it was, byte for byte', async () => {
     expect(await stats(false)).toBe(REVIEW_EMPTY);
     expect(JSON.parse(await stats(true))).toEqual(buildStatsDoc([]));
     expect(JSON.parse(await stats(true))).not.toHaveProperty('taskRuns');
   });
 
-  // Named mutant "STILLSAYSNONE": drop 'review ' from the sentence's condition; reddens this test.
   test('with only task runs: the first line does not deny them, and the table follows', async () => {
     add('r1', fact('gemini', web), fact('gemini', { delivered: false, retried: true }), fact('a-model-with-a-long-name'));
     expect(await stats(false)).toBe('No council review runs recorded yet.\n'
@@ -161,7 +153,6 @@ describe('a whole run', () => {
   const task = () => ({ ...happyScript(), 'abc123-ch1': () => okWave([mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged')]) });
   const seatsOfRecord = () => taskStats().map(r => [r.model, r.runs, r.seats, r.delivered]);
 
-  // Named mutant "REVIEWTOO": drop `o.intent === 'task'` in run-finish.js; reddens the review test below.
   test('a task run writes this record and nothing to the reliability ledger', async () => {
     const { result } = await run(task(), { intent: 'task' });
     expect(result.exitCode).toBe(0);
@@ -176,7 +167,6 @@ describe('a whole run', () => {
     expect(fs.existsSync(file())).toBe(false);
   });
 
-  // Named mutant "LENSSKIPPED": `o.intent === 'task' && !o.lenses`; reddens this test.
   test('a task run with lenses is recorded too', async () => {
     const votes = judgeOut(['Review A', 'Review B', 'Review C'], [{ id: 'A1', verdict: 'agree' }]);
     await run({ ...task(),
@@ -188,7 +178,6 @@ describe('a whole run', () => {
     expect(seatsOfRecord()).toEqual(['gemini', 'gpt', 'qwen'].map(m => [m, 1, 1, 1]));
   });
 
-  // Named mutant "FAILSTHERUN": drop the try around appendTaskRows; reddens this test.
   test('a record that cannot be written prints a Notice and does not fail the run', async () => {
     fs.mkdirSync(file());
     const { result, stderr } = await run(task(), { intent: 'task' });

@@ -18,6 +18,7 @@ function renderReliability(agg, hasTaskRuns) {
   // from disambiguates the same pair without claiming anything about the reader.
   if (!agg.length) {
     // Issue 380: with task runs on record, "No council runs" would be false.
+    // Named mutant "STILLSAYSNONE": drop `review `; reddens tests/council/task-record.test.js "with only task runs: the first line does not deny them, and the table follows".
     return `No council ${hasTaskRuns ? 'review ' : ''}runs recorded yet.\n`
       + '(reliability history comes from review runs; task runs never write rows here)\n';
   }
@@ -33,6 +34,7 @@ function renderReliability(agg, hasTaskRuns) {
 function fmt(v) { return (v === null || v === undefined) ? '  —  ' : v.toFixed(2); }
 
 function renderTaskRuns(rows) {
+  // Named mutant "HEADINGALWAYS": drop this line; reddens tests/council/task-record.test.js "with no file: no taskRuns key, and the text is what it was, byte for byte".
   if (!rows.length) { return ''; }
   const w = Math.max(16, ...rows.map(r => r.model.length));
   const count = (v, width) => String(v === null ? '—' : v).padStart(width);

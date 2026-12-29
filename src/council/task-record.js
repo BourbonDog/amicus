@@ -7,6 +7,8 @@ const path = require('path');
 const { getConfigDir } = require('../utils/config');
 const { countRuns } = require('./ledger-stats');
 
+// Named mutant "ROWSSEEN": name it as ledger-stats.js :: LEDGER_FILE; reddens tests/council/task-record.test.js "chair choice and seat promotion see nothing of it".
+// Named mutant "CHAIRREADS": require this module in chair-fallback.js; reddens tests/council/task-record.test.js "only the run that writes it and the two stats surfaces load the module".
 const TASK_FILE = 'council-task-runs.jsonl';
 
 function readText(file) {
@@ -15,15 +17,16 @@ function readText(file) {
 
 /** One line per seat fact of one run. */
 function appendTaskRows({ runId, date, facts, dir = getConfigDir() }) {
-  if (!facts.length) { return; }
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, TASK_FILE);
   const text = readText(file);
   // A torn last line has no newline; start on a fresh line, as ledger.js :: appendRun does.
+  // Named mutant "TORNGLUED": `''`; reddens tests/council/task-record.test.js "a torn last line does not swallow the next row".
   const lead = text && !text.endsWith('\n') ? '\n' : '';
   fs.appendFileSync(file, lead + facts.map(f => JSON.stringify({ schemaVersion: 1, runId, date, ...f }) + '\n').join(''));
 }
 
+// Named mutant "ANYLINE": `.filter(Boolean)`; reddens tests/council/task-record.test.js "a line that is not an object, or has no string model, is skipped".
 function readTaskRows(dir) {
   return readText(path.join(dir, TASK_FILE)).split('\n')
     .map(l => { try { return JSON.parse(l); } catch { return null; } })
@@ -31,6 +34,7 @@ function readTaskRows(dir) {
 }
 
 /** The sum over the rows that have the field; null when none has. */
+// Named mutant "NOWEBZERO": `0` for `null`; reddens tests/council/task-record.test.js "the web sums cover only rows that have them, and are null when none has".
 function sumOf(rows, key) {
   const values = rows.map(r => r[key]).filter(v => typeof v === 'number');
   return values.length ? values.reduce((s, v) => s + v, 0) : null;
@@ -44,6 +48,7 @@ function taskStats({ dir = getConfigDir() } = {}) {
     byModel.get(row.model).push(row);
   }
   return [...byModel].map(([model, rows]) => {
+    // Named mutant "ROWSARERUNS": `rows.length`; reddens tests/council/task-record.test.js "twins in one run are one run and two seats; three runs are not low-N".
     const runs = countRuns(rows);
     return {
       model, runs, lowN: runs < 3, seats: rows.length,
