@@ -112,7 +112,8 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   // Named mutant "LESSONSFAILTHERUN": drop the try; reddens the same file's "lessons that cannot be written print a Notice and change nothing else".
   let facts; // left undefined when they cannot be worked out
   try {
-    facts = seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats });
+    const pageTool = Boolean(o.agent) || (o.seatTools || []).includes('webfetch'); // the engine's own agents have one
+    facts = seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats, pageTool });
     const lessons = lessonsOf(facts, { intent: o.intent });
     if (lessons.length) { runState.checkpoint(o.runDir, { lessons }); }
   } catch (e) { process.stderr.write(`Notice: council lessons not written: ${e.message}\n`); }

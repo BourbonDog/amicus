@@ -46,13 +46,14 @@ function isShipped(bytes) {
   // Named mutant "NOTESCRLF": drop the replace; reddens "a released file with Windows line endings is shipped".
   const lf = bytes.toString('latin1').replace(/\r/g, '');
   // Named mutant "NOTESBOM": drop this replace; reddens tests/user-notes-move.test.js "a marked page (with a byte-order mark) is shipped".
+  // Named mutant "NOTESBOMRELEASED": hash `lf` in the last line; reddens the same file's "a released file with a byte-order mark is shipped".
   const text = lf.replace(/^\xEF\xBB\xBF/, '');
   const marked = MARKER.exec(text);
   // A marker whose fingerprint does not match is a page someone edited.
   // Named mutant "NOTESHASH": return true for any marker; reddens "a lesson added to the installed page is in the config folder after the next install".
   // Named mutant "NOTESLINE1": fingerprint only what follows line 1, here and in the test's MARKED; reddens "a marked page with a note at the end of line 1 is the user's".
   if (marked) { return sha256(text.replace(marked[1], '')) === marked[1]; }
-  return RELEASED.has(sha256(lf));
+  return RELEASED.has(sha256(text));
 }
 
 /** True when `candidate` is the file at `installedPath` under another name (never true for a link pointing at it). */
@@ -65,7 +66,8 @@ function isSameFile(candidate, installedPath) {
 /** Create `file` with these bytes, never over an existing one; a write that fails leaves nothing behind. */
 function createFile(file, bytes) {
   // Named mutant "NOTESCLOBBER": open with 'w'; reddens "both files survive when the user file already exists and differs".
-  const fd = fs.openSync(file, 'wx');
+  // Named mutant "NOTESREADABLE": drop the mode; reddens "the copy is readable by the user only".
+  const fd = fs.openSync(file, 'wx', 0o600);
   try {
     fs.writeFileSync(fd, bytes);
     fs.fsyncSync(fd); // the old file is replaced next: the copy must be on disk first

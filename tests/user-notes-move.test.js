@@ -107,6 +107,14 @@ describe('keepUserNotes', () => {
     expect(mkdir).toHaveBeenCalledWith(configDir, { recursive: true, mode: 0o700 });
   });
 
+  test('the copy is readable by the user only', () => {
+    put(installed, MINE);
+    const open = jest.spyOn(fs, 'openSync');
+    keepUserNotes(installed);
+    expect(open).toHaveBeenCalledWith(userFile(), 'wx', 0o600);
+    if (process.platform !== 'win32') { expect(fs.statSync(userFile()).mode & 0o777).toBe(0o600); }
+  });
+
   test('a cleanup that fails does not hide the real error', () => {
     put(installed, MINE);
     jest.spyOn(fs, 'fsyncSync').mockImplementation(() => { throw new Error('disk full'); });
@@ -117,6 +125,7 @@ describe('keepUserNotes', () => {
   test.each([
     ['as released', RELEASED],
     ['with Windows line endings', Buffer.from(RELEASED.toString('utf8').replace(/\r?\n/g, '\r\n'))],
+    ['with a byte-order mark', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), RELEASED])],
   ])('a released file %s is shipped', (_n, bytes) => {
     put(installed, bytes);
     expect(keepUserNotes(installed)).toEqual({ status: 'shipped' });

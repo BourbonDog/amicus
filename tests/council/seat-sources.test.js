@@ -205,9 +205,7 @@ describe('a whole run', () => {
     expect(cut(rich.read('bundle-stage2.md'), JUDGE_HEAD)).toBe(plain.read('bundle-stage2.md'));
     expect(cut(rich.read('chair-packet.md'), CHAIR_HEAD)).toBe(plain.read('chair-packet.md'));
     expect(without(rich.json('verdict.json'))).toEqual(Object.keys(plain.json('verdict.json')));
-    // The seat cites addresses with no record that it opened them, so its run.json also has a lesson (issue 380).
-    expect(without(rich.json('run.json')).filter(k => k !== 'lessons')).toEqual(Object.keys(plain.json('run.json')));
-    expect(rich.json('run.json').lessons.map(l => l.kind)).toEqual(['pages-not-opened']);
+    expect(without(rich.json('run.json'))).toEqual(Object.keys(plain.json('run.json')));
   });
 
   // Named mutant "SOURCESMARKFILEREVIEW": always build the judges' section in run-stage2.js.

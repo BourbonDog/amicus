@@ -15,15 +15,20 @@ const KINDS = ['seat-lost', 'seat-retried', 'answer-repaired', 'answer-unreadabl
 
 const objects = list => (Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object' && !Array.isArray(x));
 const isText = x => typeof x === 'string' && x !== '';
+// One model can be reached directly and through OpenRouter, whose Anthropic ids have a dot for a dash (route-launch.js :: normalizeForModelIndex).
+// Named mutant "ROUTEISMODEL": `a === b`; reddens tests/council/run-lessons.test.js "one model reached by two routes is one model".
+const plainId = id => String(id).replace(/^openrouter\//, '').toLowerCase().replace(/\./g, '-');
+const sameModel = (a, b) => plainId(a) === plainId(b);
 
-/** The web fields of one seat, from its checked sources row. */
-function webFactsOf({ searches, pages, cited }) {
+/** The web fields of one seat, from its checked sources row. A seat that had no tool to open a page is not measured on it. */
+function webFactsOf({ searches, pages, cited }, pageTool) {
   return {
     searches,
     pagesOpened: pages.filter(p => p.status === 'opened').length,
     cited: cited.length,
     // Named mutant "ELSEWHERECOUNTED": `c.seen !== 'opened'`; reddens tests/council/run-lessons.test.js "the web fields: searches, pages opened, addresses cited; elsewhere and failed are not "not opened"".
-    citedNotOpened: cited.filter(c => c.seen === 'search' || c.seen === 'none').length,
+    // Named mutant "NOPAGETOOL": drop the `pageTool` test; reddens the same file's "with web search and no page tool, nothing is said of pages not opened".
+    ...(pageTool && { citedNotOpened: cited.filter(c => c.seen === 'search' || c.seen === 'none').length }),
   };
 }
 
@@ -32,12 +37,13 @@ function webFactsOf({ searches, pages, cited }) {
  * `alias` is the name on the bench. `model` is the one that ran, or the name on the bench when that is not on record.
  * Limits of `retried`: false for a second attempt that left no leg and, for a name the bench repeats, when any seat of that name
  * has no leg of its own or the record does not settle whose first attempt failed.
- * @param {{runStats?: object[], sources?: Array<?object>, seats?: object[]}} input a tally record's rows, seat-sources.js's rows, seats.js's table
+ * @param {{runStats?: object[], sources?: Array<?object>, seats?: object[], pageTool?: boolean}} input a tally record's rows, seat-sources.js's
+ *   rows, seats.js's table, and false when the seats had no tool to open a page
  * @returns {Array<{model: string, alias: string, seat?: string, delivered: boolean, retried: boolean, conformance: string,
  *   searches?: {ok: number, failed: number, limited?: number}, pagesOpened?: number, cited?: number, citedNotOpened?: number}>}
  */
 function seatFactsOf(input) {
-  const { runStats, sources, seats } = input || {};
+  const { runStats, sources, seats, pageTool = true } = input || {};
   const rows = objects(runStats);
   // Named mutant "BENCHONLYSEAT": `r.role === 'seat'` for `isBenchRole(r.role)`; reddens tests/council/run-lessons.test.js "a plain, a critic and a lens seat count; judge, debate, repair, chair and file-review rows do not".
   const bench = rows.filter(r => isBenchRole(r.role) && isText(r.model));
@@ -70,7 +76,7 @@ function seatFactsOf(input) {
     if (isText(r.resolvedModel)) { return r.resolvedModel; }
     const once = [bench.map(b => b.model), table.map(s => s.alias)].every(names => names.filter(n => String(n).trim() === r.model.trim()).length <= 1);
     const failed = rows.filter(s => s.role === 'superseded' && s.model === r.model && FIRST_WAVE.test(s.waveId)).map(s => s.resolvedModel);
-    return once && isText(failed[0]) && failed.every(m => m === failed[0]) ? failed[0] : r.model;
+    return once && isText(failed[0]) && failed.every(m => sameModel(m, failed[0])) ? failed[0] : r.model;
   };
   // The row is from a second attempt, and this model's own first one failed. Failed first attempts name no seat, so there must be one
   // for every seat of that name the wave's retry served, all by this model. In tests/council/run-lessons.test.js:
@@ -86,17 +92,17 @@ function seatFactsOf(input) {
     const first = r.waveId.slice(0, -2);
     const failed = rows.filter(s => s.role === 'superseded' && s.model === r.model && s.waveId === first);
     const again = bench.filter(b => b.model === r.model && isRetry(b) && b.waveId.slice(0, -2) === first);
-    return failed.length >= again.length && failed.every(s => s.resolvedModel === r.resolvedModel);
+    return failed.length >= again.length && failed.every(s => sameModel(s.resolvedModel, r.resolvedModel));
   };
   // The row's mark is the worst of the seat's findings and its ranking (run.js :: runCouncil), so with two models it may be the other one's.
   // Named mutant "JUDGEDBYANOTHER": `false`; reddens tests/council/run-lessons.test.js "conformance is none when another model wrote the seat's ranking, for that seat only".
-  const mixed = r => rows.some(j => j.role === 'judge' && nameOf(j) === nameOf(r) && j.resolvedModel && r.resolvedModel && j.resolvedModel !== r.resolvedModel);
+  const mixed = r => rows.some(j => j.role === 'judge' && nameOf(j) === nameOf(r) && j.resolvedModel && r.resolvedModel && !sameModel(j.resolvedModel, r.resolvedModel));
   // Named mutant "ROWORDER": drop the sort; reddens tests/council/run-lessons.test.js "bench order first, then the order of the table; the model is the one that really ran".
   return [...bench].sort((a, b) => placeOf(a) - placeOf(b)).map((r) => {
     const own = webOf(r);
     return {
       model: modelOf(r), alias: r.model, ...(isText(r.seat) && { seat: r.seat }),
-      delivered: delivered(r), retried: retried(r), conformance: isText(r.conformance) && !mixed(r) ? r.conformance : 'none', ...(own && webFactsOf(own)),
+      delivered: delivered(r), retried: retried(r), conformance: isText(r.conformance) && !mixed(r) ? r.conformance : 'none', ...(own && webFactsOf(own, pageTool)),
     };
   });
 }
@@ -120,7 +126,7 @@ function lessonsOf(facts, { intent } = {}) {
       'seat-retried': f.delivered && f.retried && `needed a second attempt to deliver its ${work}`,
       'answer-repaired': f.conformance === 'repaired' && 'had to be asked again for one of its answers',
       // Named mutant "LOSTUNREADABLE": drop `f.delivered &&`; reddens tests/council/run-lessons.test.js "not delivered, so not called unreadable".
-      'answer-unreadable': f.delivered && f.conformance === 'unstructured' && 'gave no usable answer to one of its questions',
+      'answer-unreadable': f.delivered && f.conformance === 'unstructured' && 'did not give one of its answers in the required form',
       'searches-refused': limited > 0 && `${refused} refused for too many requests`,
       'pages-not-opened': f.citedNotOpened > 0 && (f.cited === 1 ? 'cited 1 address, with no record that it opened it'
         : `cited ${f.cited} addresses, ${f.citedNotOpened} of them with no record that it opened ${f.citedNotOpened === 1 ? 'it' : 'them'}`),

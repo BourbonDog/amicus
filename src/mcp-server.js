@@ -1595,7 +1595,7 @@ const handlers = {
     try {
       const { deriveReliability, buildStatsDoc } = require('./council/ledger');
       const { taskRuns, taskRunsError } = require('./council/task-record').readTaskStats();
-      return textResult(fenceSidecarOutput(JSON.stringify(buildStatsDoc(deriveReliability(), taskRuns, taskRunsError))));
+      return textResult(fenceSidecarOutput(require('./council/run-text').terminalJson(buildStatsDoc(deriveReliability(), taskRuns, taskRunsError))));
     } catch (err) { return textResult(agentLine('council stats failed:', err.message), true); }
   },
 

@@ -34,6 +34,13 @@ All notable changes to Amicus are documented here. Format follows
   notes. A lesson you approve after a run goes to `model-notes.md` in the config folder, never to the shipped page. (#380)
 - **`docs/troubleshooting.md` has a new entry** for a model that refuses to work under `--agent Plan`. (#380)
 
+### Fixed
+
+- **A config folder that a run creates is private to you.** The spend and council records could create it with the
+  system's default permissions. On Windows nothing changes. (#380)
+- **`amicus council stats --json` and `amicus_council_stats` write invisible characters in names as JSON escapes,** as
+  the other JSON output does. The values are the same. (#380)
+
 ## [4.25.0] - 2026-12-29
 
 A page that a council seat cannot read now goes to an outside page reader, so the seat gets its text instead of an error.

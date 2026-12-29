@@ -46,6 +46,16 @@ describe('the record', () => {
     expect(JSON.parse(fs.readFileSync(file(), 'utf-8'))).toEqual({ schemaVersion: 1, runId: 'r1', date: '2026-12-29', ...fact('m', web) });
   });
 
+  test('the config folder is made private to the user, by this record and by the two ledgers', () => {
+    const mkdir = jest.spyOn(fs, 'mkdirSync');
+    try {
+      add('r1', fact('m'));
+      require('../../src/council/ledger').appendRun({ meta: { runId: 'r1' }, runStats: [], streetCred: [], findings: [] });
+      require('../../src/utils/spend-ledger').appendSpend({ taskId: 't', usage: {} });
+      expect(mkdir.mock.calls).toEqual([1, 2, 3].map(() => [dir, { recursive: true, mode: 0o700 }]));
+    } finally { mkdir.mockRestore(); }
+  });
+
   test('two runs of one model add up', () => {
     add('r1', fact('m', { conformance: 'repaired', retried: true, ...web }));
     add('r2', fact('m', { delivered: false, conformance: 'none' }));
@@ -202,6 +212,16 @@ describe('what is read is checked', () => {
     expect(lines.at(-2).length).toBeLessThan(160);
     for (const c of ['\u001b', '\u202e']) { expect(lines.join('\n')).not.toContain(c); }
   });
+});
+
+test('in JSON a model name keeps its value, with invisible characters written as escapes: CLI and MCP', async () => {
+  const name = 'bad\u202ename';
+  add('r1', fact(name));
+  const mcp = (await require('../../src/mcp-server').handlers.amicus_council_stats({}, dir)).content[0].text;
+  for (const text of [await stats(true), mcp]) {
+    expect(text).not.toContain('\u202e');
+    expect(JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).taskRuns[0].model).toBe(name);
+  }
 });
 
 describe('a whole run', () => {

@@ -20,7 +20,7 @@ function readText(file) {
 
 /** One line per seat fact of one run. */
 function appendTaskRows({ runId, date, facts, dir = getConfigDir() }) {
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, TASK_FILE);
   const text = readText(file);
   // A torn last line has no newline; start on a fresh line, as ledger.js :: appendRun does.

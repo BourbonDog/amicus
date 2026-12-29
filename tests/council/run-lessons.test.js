@@ -25,7 +25,7 @@ describe('lessonsOf: one row of the table each', () => {
     ['lost twice', [lost('m', { waveId: 'r-s1r1' }), superseded('m')], [], ['seat-lost: delivered no review, even after a second attempt']],
     ['retried', [row('m', { waveId: 'r-s1r1' }), superseded('m')], [], ['seat-retried: needed a second attempt to deliver its review']],
     ['repaired', [row('m', { conformance: 'repaired' })], [], ['answer-repaired: had to be asked again for one of its answers']],
-    ['unreadable', [row('m', { conformance: 'unstructured' })], [], ['answer-unreadable: gave no usable answer to one of its questions']],
+    ['unreadable', [row('m', { conformance: 'unstructured' })], [], ['answer-unreadable: did not give one of its answers in the required form']],
     ['not delivered, so not called unreadable', [lost('m', { conformance: 'unstructured' })], [], ['seat-lost: delivered no review']],
     ['one search refused', [row('m')], [web('m', { searches: { ok: 3, failed: 1, limited: 1 } })],
       ['searches-refused: 1 of its 4 web searches was refused for too many requests']],
@@ -76,6 +76,21 @@ describe('seatFactsOf', () => {
     expect(a).toMatchObject({ searches: { ok: 2, failed: 1, limited: 1 }, pagesOpened: 1, cited: 5, citedNotOpened: 2 });
     expect(Object.keys(b)).toEqual(['model', 'alias', 'delivered', 'retried', 'conformance']);
   });
+
+  test('with web search and no page tool, nothing is said of pages not opened', () => {
+    const input = { runStats: [row('a')], sources: [web('a', { searches: { ok: 2, failed: 0 }, cited: cites('search', 'none') })], pageTool: false };
+    expect(seatFactsOf(input)[0]).toEqual({ model: 'a', alias: 'a', delivered: true, retried: false, conformance: 'clean', searches: { ok: 2, failed: 0 }, pagesOpened: 0, cited: 2 });
+    expect(textsOf(input)).toEqual([]);
+  });
+
+  test.each([['openai/gpt-5', 'openrouter/openai/gpt-5'], ['anthropic/claude-opus-4-8', 'openrouter/anthropic/claude-opus-4.8']])(
+    'one model reached by two routes is one model: %s and %s', (direct, routed) => {
+      const judge = row('a', { role: 'judge', resolvedModel: routed });
+      expect(seatFactsOf({ runStats: [row('a', { conformance: 'repaired', resolvedModel: direct }), judge] })[0].conformance).toBe('repaired');
+      const first = { ...superseded('a'), resolvedModel: routed };
+      expect(seatFactsOf({ runStats: [row('a', { waveId: 'r-s1r1', resolvedModel: direct }), first] })[0].retried).toBe(true);
+      expect(seatFactsOf({ runStats: [lost('a'), first, { ...first, resolvedModel: direct }], seats: buildSeats(['a']) })[0].model).toBe(routed);
+    });
 
   describe('model: the one that ran, else the one its failed first attempt names, else the name on the bench', () => {
     const failed = (resolvedModel, waveId) => ({ ...superseded('a', waveId), resolvedModel });
@@ -205,7 +220,8 @@ describe('a whole run', () => {
     const spy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       const launchers = scriptedLaunchers(script);
-      const { exitCode } = await runCouncil(baseOptions(tmp, over), { launchers, appendRunFn: jest.fn(), statsFn: () => [], installSignalAbortFn: () => () => {} });
+      const { exitCode } = await runCouncil(baseOptions(tmp, { tools: ['webfetch'], ...over }), { launchers, appendRunFn: jest.fn(), statsFn: () => [], installSignalAbortFn: () => () => {},
+        listEngineToolIdsFn: async () => ['webfetch', 'websearch'] });
       const read = f => fs.readFileSync(path.join(tmp, 'council-abc123', f), 'utf-8');
       return { read, exitCode, prompts: launchers.calls.map(c => c.prompt), doc: JSON.parse(read('run.json')), stderr: spy.mock.calls.map(c => c[0]).join('') };
     } finally { spy.mockRestore(); }
@@ -230,6 +246,17 @@ describe('a whole run', () => {
     expect(prompts.length).toBeGreaterThanOrEqual(4); // Stage 1, its retry, the judges, the chair
     const shown = [...prompts, ...['bundle-stage2.md', 'chair-packet.md', 'verdict.json', 'report.html'].map(read), stderr];
     for (const { text } of lessons) { for (const s of shown) { expect(s).not.toContain(text); } }
+  });
+
+  // Named mutant "PAGETOOLUNWIRED": drop `pageTool` from run-finish.js's call.
+  // Named mutant "AGENTNOPAGES": drop its `Boolean(o.agent) ||`.
+  test.each([
+    ['web search alone: only the refused search is a lesson', { tools: ['websearch'] }, ['searches-refused']],
+    ['the engine\'s own agent can open pages', { tools: undefined, agent: 'Build', intent: 'task' }, ['searches-refused', 'pages-not-opened']],
+  ])('%s', async (_name, over, kinds) => {
+    const { doc } = await run({ ...happy, 'abc123-s1': o => okWave(o.models.map(m => (m === 'gpt' ? unopened(m) : mkLeg(m, review(m))))),
+      ...(over.intent && { 'abc123-ch1': () => okWave([mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged')]) }) }, over);
+    expect(doc.lessons.map(l => l.kind)).toEqual(kinds);
   });
 
   test('lessons that cannot be written print a Notice and change nothing else', async () => {

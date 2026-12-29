@@ -6,6 +6,7 @@ const { tally } = require('./council/tally');
 const { deriveReliability, appendRun, buildStatsDoc } = require('./council/ledger');
 const { readTaskStats } = require('./council/task-record');
 const { renderStats } = require('./council/stats-render');
+const { terminalJson } = require('./council/run-text');
 const { sumWaveUsage, formatCost } = require('./utils/pricing');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
 const { buildReport } = require('./council/report');
@@ -63,7 +64,7 @@ function runStats(useJson) {
   if (taskRunsError) { process.stderr.write(`Notice: the task-run record could not be read (${taskRunsError}), so task runs are not listed\n`); }
   // v4.0 §7: --json emits the enveloped doc (breaking: was a bare array);
   // human output still takes the rows.
-  process.stdout.write(useJson ? JSON.stringify(buildStatsDoc(agg, taskRuns, taskRunsError), null, 2) + '\n' : renderStats(agg, taskRuns, taskRunsError));
+  process.stdout.write(useJson ? terminalJson(buildStatsDoc(agg, taskRuns, taskRunsError), 2) + '\n' : renderStats(agg, taskRuns, taskRunsError));
   return 0;
 }
 

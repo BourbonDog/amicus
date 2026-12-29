@@ -351,17 +351,17 @@ the exit code nor the reliability numbers.
 | `seat-lost` | `delivered no review`, and `, even after a second attempt` when the record shows one |
 | `seat-retried` | `needed a second attempt to deliver its review` |
 | `answer-repaired` | `had to be asked again for one of its answers` |
-| `answer-unreadable` | `gave no usable answer to one of its questions` |
+| `answer-unreadable` | `did not give one of its answers in the required form` |
 | `searches-refused` | `2 of its 4 web searches were refused for too many requests` |
 | `pages-not-opened` | `cited 5 addresses, 5 of them with no record that it opened them` |
 
 "One of its answers" is the seat's list of findings or its ranking of the others: the record keeps the worse of
-the two. When another model wrote the ranking (a `--fallback` substitute), neither text appears. A second attempt is
+the two. "Not in the required form" says nothing about how good the answer was: such a review is still kept and
+ranked. When another model wrote the ranking (a `--fallback` substitute), neither text appears. A second attempt is
 mentioned only after a failed first one by the same model. One that left no record of its own goes unmentioned. When
 the bench repeats a name, one also goes unmentioned if the last attempt of any seat with that name left no record, or if
 the record does not settle whose first attempt failed. An address has no record when `sources` marks it `search` or
-`none`. A seat that was given web search but no page tool cannot open a page, so an address it cites from a search
-always has no record.
+`none`. `pages-not-opened` appears only when the seats had a tool to open pages.
 
 Once the run has ended, `amicus_status` and `amicus_wait` return the same `lessons`, when there are some. For every
 council run that has ended they also return `notesFile`: the path of your own model notes, `model-notes.md` in the amicus
@@ -2180,7 +2180,7 @@ heading `Task runs (what each seat did; no peer ranking, and not counted above)`
 | `seats`, `delivered` | Seats the model filled, and how many delivered an answer (`delivered n/m` in the text table). |
 | `retried` | Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted. When the bench repeats a name, one is also not counted if the last attempt of any seat with that name left no record, or if the record does not settle whose first attempt failed. |
 | `conformance` | Tally of `{clean, repaired, unstructured, none}`: the worse of the seat's answer and its ranking of the others. `none` when nothing was checked, or when another model wrote the ranking. |
-| `pagesOpened`, `cited`, `citedNotOpened` | Pages opened, addresses cited, and cited addresses with no record that the seat opened them. Summed over the seats that have web facts; `null` when none has. |
+| `pagesOpened`, `cited`, `citedNotOpened` | Pages opened, addresses cited, and cited addresses with no record that the seat opened them. Summed over the seats that have web facts, and `citedNotOpened` only over those that had a tool to open pages; `null` when none has. |
 
 A seat whose model is not on record is listed under the name you gave it, and a model reached both directly and through
 OpenRouter is listed once for each, so one model can have more than one row. If the file cannot be read, the
