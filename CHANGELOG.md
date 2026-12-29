@@ -7,18 +7,19 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
-- **Upgrades now deliver new model notes, and your own notes move to the config folder.** Every install replaces the
-  council skill's `MODEL-NOTES.md`. If you had edited it, it is first copied to `model-notes.md` in the amicus config
-  folder (`~/.config/amicus` by default), or to `model-notes-2.md` (then `-3`, and so on) if that file already holds
+- **Upgrades now deliver new model notes, and your own notes move to the config folder.** An npm install or
+  upgrade, and `amicus init`, replace the council skill's `MODEL-NOTES.md`. If you had edited it, it is first copied to
+  `model-notes.md` in the amicus config folder (`~/.config/amicus` by default), or to `model-notes-2.md` (then `-3`, and so on) if that file already holds
   something else. Upgrades never change those files. If the copy cannot be made, your file is left as it was. npm hides
   install output by default, so look in the config folder rather than waiting for a message; `amicus init` does the
-  same step and shows its messages. (#380)
+  same step and shows its messages. **If you use only the plugin, nothing is copied:** before you update it, copy your
+  own notes from `skills/second-opinion/MODEL-NOTES.md` in the old plugin folder to `model-notes.md` in the config
+  folder. (#380)
 - **The shipped model notes are one page.** `MODEL-NOTES.md` now holds only what was measured about named models on
   councils. The general rules, the older notes and the changelog are gone from it. (#380)
 - **The council skill reads both files and writes only yours.** Before a launch it reads the shipped page and your own
   notes. A lesson you approve after a run goes to `model-notes.md` in the config folder, never to the shipped page. (#380)
-- **`docs/troubleshooting.md` has two new entries,** for a council started from an MCP server that was upgraded on disk,
-  and for a model that refuses to work under `--agent Plan`. (#380)
+- **`docs/troubleshooting.md` has a new entry** for a model that refuses to work under `--agent Plan`. (#380)
 
 ## [4.25.0] - 2026-12-29
 

@@ -1,7 +1,7 @@
-<!-- amicus-shipped-notes sha256=144371c444bd174314e3386dbcd45e93267e8eeb32a5d9cdcf76ec9bd292dd23: amicus replaces this file on every install and upgrade. Keep your own notes in model-notes.md in the amicus config folder (~/.config/amicus by default). -->
+<!-- amicus-shipped-notes sha256=533e17b1598b7c56b304589986de54bfa71e97579d4c069768842d6c44d4b11c: amicus replaces this file on every install and upgrade. Keep your own notes in model-notes.md in the amicus config folder (~/.config/amicus by default). -->
 # Model notes
 
-What we measured about named models on councils. One page on purpose. A note counts only for the model ID it names: an alias can move to another model. Reliability numbers come from `amicus council stats`.
+What we measured about named models on councils. One page on purpose. A note counts only for the model ID it names: an alias can move to another model. A leading `openrouter/` is the route, not part of the ID. Reliability numbers come from `amicus council stats`.
 
 ## When seats read files (a review in a repository, or `--tools`)
 

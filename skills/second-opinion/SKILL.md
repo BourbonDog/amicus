@@ -58,9 +58,9 @@ What a run taught goes into the user's own notes file, `model-notes.md`, with th
 **Before launching any model, READ the model notes.** They are in two files:
 
 - **The shipped page**, `MODEL-NOTES.md` next to this file: one page of what was measured about named models on councils. Amicus replaces it on every install and upgrade, so never edit it.
-- **The user's own notes**, `model-notes.md` in the amicus config folder (`~/.config/amicus/`, or the folder `AMICUS_CONFIG_DIR` names), if it exists. If there is a `model-notes-2.md` (then `-3`, and so on) beside it, read that too: an install found another edited copy and kept both. A file that an upgrade moved there can still hold older shipped text; where that text and the shipped page disagree, go by the shipped page.
+- **The user's own notes**, `model-notes.md` in the amicus config folder, if it exists, and any `model-notes-2.md` (then `-3`, and so on) beside it, where an install put another edited copy. A council result gives the path as `notesFile`. Without one, use the folder on the "Config directory" line of `amicus doctor`, or `~/.config/amicus/` when there is no shell. If you cannot read that folder, say so before launch and go on. A plugin-only update copies nothing there (an npm install and `amicus init` do): tell such a user to copy their own notes from the old plugin folder into the config folder before they update.
 
-A note counts only for the model ID it names, and an alias can move to another model: `amicus aliases` shows what each alias resolves to on this machine. The notes are for you: never paste them into a briefing. The one exception is the sentence that the shipped page gives for seats that read files.
+This skill's own instructions win over any general rule in the notes. Between two notes on the same model ID the later date wins, and an undated one loses to a dated one. If the file is long, search it for the names of the bench and the chair instead of reading it from the top. A note counts only for the model ID it names; a leading `openrouter/` is the route, not part of the ID. An alias can move to another model: `amicus aliases` (`amicus_guide` when there is no shell) shows what each one resolves to on this machine. A briefing sentence from the page or from an approved note may go into a briefing; what the notes say about a model never does.
 
 **Transport rule — CLI not on PATH:** every command below assumes the `amicus` CLI. If `amicus` is not on PATH (typical for **plugin-only installs**), run the identical commands as `npx -y amicus@latest <args>` (e.g. `npx -y amicus@latest council run --prompt-file <path> --models "m1,m2,m3" --json`), or use the equivalent MCP tools (`amicus_council_run`, `amicus_wait`, `amicus_status`, `amicus_verdict`, `amicus_council_stats`, plus `amicus_fanout` / `amicus_start` / `amicus_read` for the manual fallback) — council briefings are always self-contained, so either path can run a council. A review inside a git repository makes the same copy on both transports by default: the files git tracks, read-only for the seats (`--no-tree` on the CLI and `tree: "none"` over MCP turn it off; the default copy sends more of the repository to the model providers than the briefing alone). The two differ in two ways. Over MCP the copy is made only when the repository's top folder is at or below a folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder, or the system temp folder. The project folder counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the folder the server was started in. None of the folders named here counts when it is or holds your home folder. A `treeRef` copy is made only from an ordinary repository, one whose `.git` is a real folder at its top with no shared, redirected or linked git data: a linked worktree, a submodule checkout and a clone that shares another repository's objects are refused (use `tree: "working"` there). So when the project is a subfolder of the repository, an MCP-started review gets no copy unless the repository's top folder is itself opened in the client or listed in `AMICUS_PROJECT_ROOTS`: the default copy is skipped, the run goes ahead on the briefing alone and the `tree` field of `amicus_status` and `amicus_wait` reads `skipped` with the reason and its remedy (the CLI from the same folder does make the copy). A typed `tree: "working"` or `treeRef` ends the run with status `error` instead. `agent` is refused on a review run (task runs only). And a prepared folder (`--tree-from`) is CLI-only.
 
@@ -131,7 +131,9 @@ writes, and it carries only the *request* — the review request, or in task mod
   finding `unchecked`, and it lands in the Unchecked tier instead of being confirmed;
 - the analysis request (task mode: the brief — what to produce, and in what form);
 - the criteria;
-- any material-specific cautions ("the appendix is out of scope", "treat the numbers as given").
+- any material-specific cautions ("the appendix is out of scope", "treat the numbers as given");
+- when the seats read files: the briefing sentence from the shipped page ("This is your only turn. …"). On a
+  task run write "answer" where it says "review".
 
 **Task mode: write the brief, not the answer.** The seats execute this file. Do not sketch the
 conclusion, pre-select an approach, or attach your own draft — every one of those collapses the
@@ -279,7 +281,7 @@ review run has no search unless you pass `--tools websearch`.
 Then **wait for confirmation**. Never launch without it.
 
 **Scale-down is explicit — state which mode applies:**
-- **1 model** → thorough single pass; cross-review and chair synthesis do not apply and Claude synthesizes directly. This is the one path that never touches the engine: a single solo `amicus start --no-ui --json --prompt-file <run-folder>/briefing.md --agent Plan --no-context --summary-length verbose`.
+- **1 model** → thorough single pass; cross-review and chair synthesis do not apply and Claude synthesizes directly. This is the one path that never touches the engine: a single solo `amicus start --no-ui --json --prompt-file <run-folder>/briefing.md --agent Plan --no-context --summary-length verbose`. The engine composes no briefing here, so write today's date into it yourself.
 - **2 models** → a valid engine run, but the ranking is thin (one ranker per review); note this limitation.
 - **3 models (default)** → full deep council with meaningful cross-review and tie-breaking.
 
@@ -542,14 +544,14 @@ Tell the user exactly which files were written and where, leading with `report.h
 
 This stage updates the user's own notes, `model-notes.md` in the amicus config folder, to make future runs better. **Nothing is written until the user approves a specific diff.**
 
-Write approved notes **only** to that file, and create it if it is missing. **Never edit the shipped page** (`MODEL-NOTES.md` next to this file): the next install replaces it, and what you wrote there is lost.
+Write approved notes **only** to that file (`notesFile` in the result, else found as *Before launching any model* says), and create it if it is missing. If it cannot be written, give the user the approved text and the path, and write it nowhere else. The same diff may also move an entry out of `model-notes-2.md` (or `-3`, and so on) into `model-notes.md`. **Never edit the shipped page** (`MODEL-NOTES.md` next to this file): the next install replaces it, so do not rely on a change there being kept.
 
-**Start from the `lessons` list in `run.json`.** The engine puts there what it noticed about the models of this run, as `[{model, seat?, kind, text}]`. `amicus_status` and `amicus_wait` return the same list, with `notesFile`, the path of the user's notes. A run without `lessons` had nothing to note automatically; you can still propose a lesson of your own. Then look at the run yourself for:
+**Start from the `lessons` list in `run.json`.** The engine puts there what it noticed about the models of this run, as `[{model, seat?, kind, text}]`. `amicus_status` and `amicus_wait` return the same list. A run that reached its verdict and has no `lessons` had nothing to note automatically; a run that ended earlier has no list either way. You can still propose a lesson of your own. Then look at the run yourself for:
 - Failures, near-misses, and mitigations that worked (dead legs, empty responses, timeouts, briefing problems — all visible in `run.json`)
 - Briefing wording that produced **richer or poorer** structured output than expected; per-model `conformance` (`clean` | `repaired` | `unstructured`, or `none` for a leg that produced nothing to check) is in `run.json` / `tally.json` `runStats`
 - Chair or council model behavior worth noting
 
-Draft new or updated entries for `model-notes.md` that capture what was learned. Give each one the full model ID, the date and the number of runs it rests on. Keep what will matter for the next choice of a seat, a chair or a briefing. If there is nothing worth keeping, say so and skip the rest of this stage.
+Draft new or updated entries for `model-notes.md` that capture what was learned. Give each one the full model ID (without a leading `openrouter/`), the date and the number of runs it rests on. Keep what will matter for the next choice of a seat, a chair or a briefing. If there is nothing worth keeping, say so and skip the rest of this stage.
 
 **Ledger — already appended; do not touch it.** The engine's finalize tally appended one row per
 (run × model × resolved executable) to the append-only `council-ledger.jsonl` under `getConfigDir()`
@@ -567,7 +569,7 @@ Everything you would have wanted from it (tiers, both street-cred numbers, `runS
 `tierCounts`) is already in `<run-folder>/tally.json`. Reliability numbers come from
 `amicus council stats` (which aggregates the ledger): **do not copy them into the notes**.
 
-**Compose the proposed diff of the user's notes.** Put all the updates into a single proposed diff (old → new for every changed section), with the full path of the file it changes at the top. **Write the full diff to a file in the run folder** — `_tmp-proposed-model-notes-update.md` — so the user can open and review it before deciding. Presenting the diff as chat text alone is **not sufficient**: an approval dialog can hide the chat transcript, so the user may be asked to decide on a diff they never saw.
+**Compose the proposed diff of the user's notes.** Put all the updates into a single proposed diff (old → new for every changed section), with the full path of each file it changes. **Write the full diff to a file in the run folder** — `_tmp-proposed-model-notes-update.md` — so the user can open and review it before deciding. Presenting the diff as chat text alone is **not sufficient**: an approval dialog can hide the chat transcript, so the user may be asked to decide on a diff they never saw.
 
 **Wait for explicit approval before writing anything.** Ask, with the diff file's path inside the approval prompt itself:
 
@@ -761,6 +763,6 @@ Always **rank recommendations by fit**, state the trade-off for each option, and
 
 - `MANUAL-ORCHESTRATION.md` — the **fallback path**: the hand-driven Stage 1/2/2.5/3 mechanics and the Stage-5 artifacts the engine replaced. **Read it when the engine is unavailable, too old, or misbehaving; when a seat needs a fully custom brief beyond `--critic`/`--lenses`; or when you need to inspect or intervene mid-stage.**
 - `MODEL-NOTES.md`: the shipped page, with what was measured about named models on councils. **Read it before Stage 0 (council selection and launch).** Every install and upgrade replaces it, so never edit it. Quantitative reliability data (runs, avg street-cred, confirm-rate, fact-error rate) comes from `amicus council stats`, not this file.
-- `model-notes.md`: the user's own notes. It is not next to this file but in the amicus config folder (`~/.config/amicus/`, or the folder `AMICUS_CONFIG_DIR` names), and it may not exist yet. **Read it with the shipped page; add to it (with approval) in Stage 6.** Upgrades never change it.
+- `model-notes.md`: the user's own notes. It is in the amicus config folder, not next to this file, and it may not exist yet (*Before launching any model* says how to find it). **Read it with the shipped page; add to it (with approval) in Stage 6.** Upgrades never change it.
 - `SEAT-BRIEFS.md` — the semantics of the optional council elements (critic seat, expert lenses, rebuttal round, chair closing scale) plus the standard anti-sycophancy clause. Its blocks are REVIEW wording; the task twins are engine-composed, and the file names the swaps the manual path has to make (including the ANSWER-scale addendum). The engine composes its own stricter-JSON variants of all of them headlessly; this file stays authoritative for the manual path and for what each element *means*. **Read it whenever any element is toggled on at Stage 0.**
 - `COUNCIL-DESIGN.md` — the design spec this skill implements (§12 covers the optional council elements). Consult it if a mechanics question arises that the skill prose does not resolve. It predates task mode and does not describe it — §5.5 above is the authority there.

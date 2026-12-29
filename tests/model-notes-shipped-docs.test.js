@@ -50,18 +50,29 @@ describe('the texts that describe the model notes (issue 380)', () => {
     const para = skill.slice(start, skill.indexOf('**Transport rule', start));
     expect(para).toContain('`MODEL-NOTES.md`');
     expect(para).toContain('`model-notes.md`');
-    expect(para).toContain('AMICUS_CONFIG_DIR');
+    expect(para).toContain('`notesFile`');
+    expect(para).toContain('"Config directory" line of `amicus doctor`');
+    expect(para).toContain('`amicus_guide`');
   });
   it('Stage 6 starts from the lessons of the run and writes only the user\'s file', () => {
     expect(stage6).toContain('`lessons`');
     expect(stage6).toContain('`notesFile`');
     expect(stage6).toMatch(/never edit the shipped page/i);
-    expect(stage6).toMatch(/model ID, the date and the number of runs/);
+    expect(stage6).toMatch(/Write approved notes \*\*only\*\* to that file[^.]*create it if it is missing/);
+    expect(stage6).toMatch(/without a leading `openrouter\/`\), the date and the number of runs/);
     expect(stage6).toContain('_tmp-proposed-model-notes-update.md');
     expect(stage6).toMatch(/explicit approval/i);
   });
   it.each(['SKILL.md', 'COUNCIL-DESIGN.md', 'MANUAL-ORCHESTRATION.md'])('%s no longer calls the shipped page the user\'s file', f => {
     expect(read(`skills/second-opinion/${f}`)).not.toMatch(/installed only if missing|never overwrit|machine-local|Stage-6 MODEL-NOTES/i);
+  });
+  it('both files say that the route is not part of a model ID', () => {
+    expect(read('skills/second-opinion/MODEL-NOTES.md')).toContain('leading `openrouter/`');
+    expect(skill.slice(0, skill.indexOf('**Transport rule'))).toContain('leading `openrouter/`');
+  });
+  it('the design and the manual path name both files', () => {
+    expect(read('skills/second-opinion/COUNCIL-DESIGN.md')).toContain("Approved notes go only to the user's `model-notes.md`, never to the shipped page.");
+    expect(read('skills/second-opinion/MANUAL-ORCHESTRATION.md')).toContain("the shipped `MODEL-NOTES.md` and the user's own `model-notes.md`");
   });
   it('publishing.md compares the user\'s notes with the page at release time', () => {
     const pub = read('docs/publishing.md');

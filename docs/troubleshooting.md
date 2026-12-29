@@ -601,16 +601,6 @@ ordinary word from being masked, give the local provider a key that is not a wor
 
 ---
 
-## No Seat of an MCP Council Produced Anything
-
-**Symptom:** a council started through the MCP tools times out with no output from any seat. An amicus tool result carries `Amicus was upgraded on disk (running vX, on-disk vY). Restart your MCP client to load vY.`
-
-**Cause:** the MCP server is still running the old version while the files on disk are the new one. A server in that state has lost a whole wave this way. A model or provider failure usually leaves some output or an error on at least one seat.
-
-**Fix:** restart your MCP client, then run the council again. If you cannot restart it now, start the council from a terminal with `amicus council run`, which always loads the version on disk.
-
----
-
 ## A Model Refuses to Work Under `--agent Plan`
 
 **Symptom:** an `amicus start` or `amicus fanout` leg with `--agent Plan` ends with a very short answer, such as "Plan mode active, cannot execute", instead of the review you asked for.
