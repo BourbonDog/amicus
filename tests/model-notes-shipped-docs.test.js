@@ -52,6 +52,7 @@ describe('the texts that describe the model notes (issue 380)', () => {
     expect(para).toContain('`MODEL-NOTES.md`');
     expect(para).toContain('`model-notes.md`');
     expect(para).toContain('`notesFile`');
+    expect(para).toContain('contradict each other about the same kind of run');
     expect(para).toContain('"Config directory" line of `amicus doctor`');
     expect(para).toContain('`amicus_guide`');
   });

@@ -2,7 +2,7 @@
 
 This is the **fallback path**; the engine is primary since v4.1 (`amicus council run --prompt-file <briefing.md> --models "a,b,c" --chair <model> --json`). Use this doc when: the engine is unavailable or misbehaving, you need a fully custom per-seat brief beyond `--critic`/`--lenses`, you need to inspect or intervene mid-stage, or you are running a 1-model scale-down. SKILL.md's §4.7 fallback rules point here.
 
-The engine stamps the date only on briefings it composes. On this path, start every briefing you write with `Today's date is YYYY-MM-DD.`
+The engine stamps the date only on briefings it composes. On this path, put `Today's date is YYYY-MM-DD.` in every briefing you write. In the judge bundle and the chair packet it goes straight after the no-tools preamble, which stays the first line.
 
 ---
 
