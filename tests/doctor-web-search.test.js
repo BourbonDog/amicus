@@ -117,7 +117,7 @@ describe('the Page reader row', () => {
       seedEngineFolder(at('ready', 'opencode'));
     });
 
-    test.each([['1'], ['TRUE']])('OPENCODE_PURE=%s', (value) => {
+    test.each([['1'], ['yes']])('OPENCODE_PURE=%s', (value) => {
       expect(reader({ ...prepared, OPENCODE_PURE: value })).toMatchObject({ status: 'warn', message: 'off: OPENCODE_PURE is set, which turns the engine\'s plugins off' });
     });
 
@@ -130,6 +130,7 @@ describe('the Page reader row', () => {
       fs.mkdirSync(at('project', '.opencode'));
       jest.spyOn(process, 'cwd').mockReturnValue(at('project'));
       expect(reader({ ...prepared, AMICUS_TRUST_PROJECT_CONFIG: '1' })).toMatchObject(NOT_PREPARED(at('project', '.opencode')));
+      expect(reader({ XDG_CONFIG_HOME: at('new'), AMICUS_TRUST_PROJECT_CONFIG: '1' })).toMatchObject(NOT_PREPARED(at('project', '.opencode')));
       expect(reader(prepared).status).toBe('ok');
     });
 

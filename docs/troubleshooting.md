@@ -525,7 +525,8 @@ have a key, that account reached its limit. The exit code does not change.
   would then wait for npm and might not start, so amicus leaves the page reader off. If the "Engine prepared" row of
   `amicus doctor` warns, run `amicus doctor --fix`. If the "Page reader" row warns, the folder it names is one that amicus
   does not prepare: a trusted project's `.opencode/`, or any folder with `AMICUS_ENGINE_PREPARE=0`. The engine installs
-  into it by itself during a run without the page reader, so a later run has the page reader.
+  into it by itself during a run without the page reader, so a later run has the page reader. Run doctor in the folder
+  you started the run in; it does not see trust given with `--trust-project-config`.
 - `OPENCODE_PURE` is in your environment, which turns plugins off. The "Page reader" row says so too. Unset it and run
   again.
 

@@ -270,8 +270,8 @@ gives that to the seat.
   amicus knows, or your own key for OpenRouter, Google, OpenAI, Anthropic, DeepSeek, Parallel, Exa or
   Firecrawl; one with a parameter whose name says it is a secret or a session id (`token`, `api_key`,
   `signature`, `sessionid` and the like); and one on your own machine or a private network, or whose host
-  name your machine cannot look up. This is also checked for every address amicus is
-  redirected to when it opens the page.
+  name your machine cannot look up. When the page redirects, this is also checked for
+  every address amicus opens on the way.
 - **The limit of that check:** other secrets are recognized only by the name beside them. A secret in the path
   itself, as in some private share links, or under a name like `code` or `ticket`, is still sent. So is a local provider's
   key there, unless amicus knows its form.

@@ -27,12 +27,15 @@ function projectFolders() {
   return found;
 }
 
-/** A folder the engine would install into at its next start, which a plugin makes it wait for. @returns {string|undefined} */
-function unpreparedFolder(env = process.env) {
+/**
+ * A folder the engine would install into at its next start, which a plugin makes it wait for.
+ * @param {object} [env] @param {boolean} [own] false: leave out the folders amicus prepares @returns {string|undefined}
+ */
+function unpreparedFolder(env = process.env, own = true) {
   const { engineFolders, isFolderPrepared, isFolderWritableWithoutCreating } = require('../utils/engine-prepare-folder');
   const { trusted } = require('../utils/project-config-trust').resolveProjectConfigTrust({ env });
   // The engine's own test, and not the lock or the unfinished marker: it installs exactly where this is false and it can write.
-  return [...engineFolders({ env }), ...(trusted ? projectFolders() : [])].find(f => !isFolderPrepared(f) && isFolderWritableWithoutCreating(f));
+  return [...(own ? engineFolders({ env }) : []), ...(trusted ? projectFolders() : [])].find(f => !isFolderPrepared(f) && isFolderWritableWithoutCreating(f));
 }
 
 /**

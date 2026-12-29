@@ -50,17 +50,16 @@ function evaluateWebSearch(d) {
 }
 
 /**
- * What keeps the page reader from starting though its setting is on. A folder that the next run prepares first does not:
- * the "Engine prepared" row tells of that one. @param {object} env @returns {?{why: string, hint: string}}
+ * What keeps the page reader from starting though its setting is on. Of a folder that amicus prepares, the
+ * "Engine prepared" row tells. @param {object} env @returns {?{why: string, hint: string}}
  */
 function readerStopped(env) {
-  if (/^(?:true|1)$/i.test(env.OPENCODE_PURE || '')) { // as the engine reads it
+  if (/^(?:1|true|y|yes|on)$/.test(env.OPENCODE_PURE || '')) { // measured on engine 1.19.6; it does not start at all with "TRUE"
     return { why: 'OPENCODE_PURE is set, which turns the engine\'s plugins off', hint: 'unset OPENCODE_PURE to use the page reader' };
   }
-  const folder = require('../page-reader/engine-start').unpreparedFolder(env);
-  // Named mutant "FRESHFOLDERWARNS": drop the second half; reddens tests/doctor-web-search.test.js "a folder the next run prepares is no warning here".
-  if (!folder || (!require('./engine-prepare').preparationDisabled(env) && require('./engine-prepare-folder').engineFolders({ env }).includes(folder))) { return null; }
-  return { why: `${folder} is not prepared, and amicus does not prepare it`,
+  // Named mutant "FRESHFOLDERWARNS": `true` for the second argument; reddens tests/doctor-web-search.test.js "a folder the next run prepares is no warning here".
+  const folder = require('../page-reader/engine-start').unpreparedFolder(env, require('./engine-prepare').preparationDisabled(env));
+  return folder && { why: `${folder} is not prepared, and amicus does not prepare it`,
     hint: 'a run without the page reader lets the engine install into that folder itself, which needs npm; later runs then have the page reader' };
 }
 
