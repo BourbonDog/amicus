@@ -117,6 +117,35 @@ describe('amicus_status on council runIds (pointer resolution)', () => {
     expect(body.legsComplete).toBe(2);
   });
 
+  // Issue 380. run.json is a file in the project, so its lessons are checked like the rest of it.
+  describe('lessons', () => {
+    const lesson = { model: 'gpt', kind: 'pages-not-opened', text: 'cited 5 addresses and never opened 5 of them' };
+    const statusWith = async (state, extra) => { seedRun(state, extra); return parse(await handlers.amicus_status({ taskId: 'abc123' }, tmp)); };
+
+    test('an ended run with lessons: the list and the notes file', async () => {
+      const body = await statusWith('partial', { lessons: [lesson] });
+      expect(body.lessons).toEqual([lesson]);
+      expect(body.notesFile).toBe(require('../src/utils/user-notes-path').userNotesPath());
+    });
+
+    test.each([
+      ['a running run', 'running', { lessons: [lesson] }],
+      ['a run.json from an older release', 'complete', {}],
+      ['a list with nothing usable', 'complete', { lessons: [{ ...lesson, kind: 'other' }, { ...lesson, text: 5 }] }],
+      ['no list at all', 'complete', { lessons: 'x' }],
+    ])('%s: neither field', async (_name, state, extra) => {
+      const body = await statusWith(state, extra);
+      expect(body).not.toHaveProperty('lessons');
+      expect(body).not.toHaveProperty('notesFile');
+    });
+
+    test('control characters in a stored lesson do not reach the reader', async () => {
+      const body = await statusWith('complete', { lessons: [{ ...lesson, text: 'a\u001b[31mb\nc\u202ed' }] });
+      // eslint-disable-next-line no-control-regex
+      expect(body.lessons[0].text).not.toMatch(/[\u0000-\u001f\u202e]/);
+    });
+  });
+
   test('council- prefixed id resolves too', async () => {
     seedRun('running');
     const body = parse(await handlers.amicus_status({ taskId: 'council-abc123' }, tmp));

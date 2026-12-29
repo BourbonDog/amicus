@@ -340,6 +340,30 @@ are included, and any other judge that wrote nothing but its ranking and votes h
 knew the reviews by letter, so the packet says which model each letter is. After a debate the packet
 ends with its outcomes: each changed claim, each re-vote and the reason the judge gave for it.
 
+**What a run says about its seats.** A run that reached its verdict may have `lessons` in `run.json`: a list of
+`{model, seat?, kind, text}`, facts about its seats worth keeping for next time. `seat` appears only when the
+bench repeats a model. A run with nothing to say has no such key, and a run that ended before its verdict has
+none either. The list is for you and your agent: no seat, judge, debate leg or chair gets it, and it changes neither
+the exit code nor the reliability numbers.
+
+| `kind` | `text` (a task run says "answer" for "review") |
+|---|---|
+| `seat-lost` | `delivered no review`, and `, even after a second attempt` when the record shows one |
+| `seat-retried` | `needed a second attempt to deliver its review` |
+| `answer-repaired` | `one of its answers had to be repaired before it could be read` |
+| `answer-unreadable` | `one of its answers could not be read` |
+| `searches-refused` | `2 of its 4 web searches were refused for too many requests` |
+| `pages-not-opened` | `cited 5 addresses and never opened 5 of them` |
+
+"One of its answers" is the seat's list of findings or its ranking of the others: the record keeps the worse of
+the two. An address counts as never opened when `sources` marks it `search` or `none`; one that the seat reached
+through a redirect counts too, because amicus does not see where a redirect ends. When a model sits on the bench twice
+and a seat's second attempt left no record of its own, the text does not mention that attempt.
+
+`amicus_status` and `amicus_wait` return the same `lessons` once the run has ended, with `notesFile`: the path of
+your own model notes, `model-notes.md` in the amicus config folder. amicus does not write lessons there. Your agent
+can offer you a note and write it after you agree.
+
 Two more files appear when the run was started through **`amicus_council_run`** rather than the
 CLI, both written by the MCP handler before it spawns the engine:
 

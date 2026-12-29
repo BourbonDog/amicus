@@ -5,6 +5,14 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A finished council run lists facts about its seats worth remembering,** for example "cited 5 addresses and never
+  opened 5 of them", or that a seat delivered no review. They are in `run.json` as `lessons`, and `amicus_status` and
+  `amicus_wait` return them with `notesFile`, the path of your own model notes, so that your agent can offer you a
+  note. Only a run that reached its verdict has them, no model in the run is shown them, and reliability numbers do not change. See
+  [docs/council.md § amicus council run](./docs/council.md#amicus-council-run). (#380)
+
 ## [4.25.0] - 2026-12-29
 
 A page that a council seat cannot read now goes to an outside page reader, so the seat gets its text instead of an error.

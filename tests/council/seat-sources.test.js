@@ -204,7 +204,10 @@ describe('a whole run', () => {
     const cut = (text, head) => text.replace([head, INTRO, blockFor(head === JUDGE_HEAD ? 'Review A' : 'gemini'), ''].join('\n\n'), '');
     expect(cut(rich.read('bundle-stage2.md'), JUDGE_HEAD)).toBe(plain.read('bundle-stage2.md'));
     expect(cut(rich.read('chair-packet.md'), CHAIR_HEAD)).toBe(plain.read('chair-packet.md'));
-    for (const f of ['run.json', 'verdict.json']) { expect(without(rich.json(f))).toEqual(Object.keys(plain.json(f))); }
+    expect(without(rich.json('verdict.json'))).toEqual(Object.keys(plain.json('verdict.json')));
+    // The seat cites addresses it never opened, so its run.json also has a lesson (issue 380).
+    expect(without(rich.json('run.json')).filter(k => k !== 'lessons')).toEqual(Object.keys(plain.json('run.json')));
+    expect(rich.json('run.json').lessons.map(l => l.kind)).toEqual(['pages-not-opened']);
   });
 
   // Named mutant "SOURCESMARKFILEREVIEW": always build the judges' section in run-stage2.js.

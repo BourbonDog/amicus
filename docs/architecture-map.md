@@ -78,6 +78,7 @@ src/
 │   ├── run-finalize.js
 │   ├── run-finish.js
 │   ├── run-launch.js
+│   ├── run-lessons.js  # What a finished run says about its seats that is worth a note for next time (issue 380).
 │   ├── run-pointer.js
 │   ├── run-retry-gate.js  # The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held out of the same-budget retry, then relaunched once at double the budget (#309).
 │   ├── run-retry-group.js
@@ -802,6 +803,7 @@ evals/
 | `council/run-finalize.js` |  | `statusForExit()`, `resolveTerminalExit()`, `writeRunTerminal()`, `SIGNAL_EXIT` |
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |
+| `council/run-lessons.js` | What a finished run says about its seats that is worth a note for next time (issue 380). | `seatFactsOf()`, `lessonsOf()`, `checkedLessons()` |
 | `council/run-pointer.js` |  | `pointerPath()`, `writePointer()`, `readPointer()`, `listPointers()`, `stripPrefix()` |
 | `council/run-retry-gate.js` | The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held out of the same-budget retry, then relaunched once at double the budget (#309). | `isOutputLengthLoss()`, `outputLengthSkipClause()`, `lengthRetryClause()`, `lengthRetryRefused()`, `LENGTH_RETRY_SKIP` |
 | `council/run-retry-group.js` |  | `lensIndexOf()`, `recordFailure()`, `groupStage1Losses()`, `planStillDeadSources()`, `seatKey()` |

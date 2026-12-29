@@ -591,7 +591,9 @@ function getTools() {
       'Returns {runId, runDir} immediately (async). Preferred: call amicus_wait ' +
       'with the runId; re-call while it returns timedOut: true. Artifacts land ' +
       'in runDir. Exit semantics: run.json status complete (full run), partial ' +
-      '(degraded: dead leg / thin judging / no chair verdict), error, aborted.' + NOTICES_NOTE,
+      '(degraded: dead leg / thin judging / no chair verdict), error, aborted. ' +
+      'A finished run may list lessons: facts about its seats worth keeping. Offer the user a note for notesFile, ' +
+      'their own notes, and write it only after they agree.' + NOTICES_NOTE,
     inputSchema: {
       briefingFile: z.string().describe(
         'Path to the briefing file (self-contained material + criteria). The file is ' +
