@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const { userNotesPath } = require('./user-notes-path');
 const { writeFileAtomic } = require('./atomic-write');
 
-/** First line of a shipped page: the marker and the SHA-256 (LF endings) of everything after that line. */
+/** First line of a shipped page: the marker and the SHA-256 of the whole page (LF endings, those 64 digits left out). */
 const MARKER = /^<!-- amicus-shipped-notes sha256=([0-9a-f]{64}):/;
 
 /** SHA-256 (LF line endings) of every MODEL-NOTES.md released without the marker, by first tag. Frozen. */
@@ -46,10 +46,12 @@ function isShipped(bytes) {
   // Named mutant "NOTESCRLF": drop the replace; reddens "a released file with Windows line endings is shipped".
   const lf = bytes.toString('latin1').replace(/\r/g, '');
   // Named mutant "NOTESBOM": drop this replace; reddens tests/user-notes-move.test.js "a marked page (with a byte-order mark) is shipped".
-  const marked = MARKER.exec(lf.replace(/^\xEF\xBB\xBF/, ''));
+  const text = lf.replace(/^\xEF\xBB\xBF/, '');
+  const marked = MARKER.exec(text);
   // A marker whose fingerprint does not match is a page someone edited.
   // Named mutant "NOTESHASH": return true for any marker; reddens "a lesson added to the installed page is in the config folder after the next install".
-  if (marked) { return sha256(lf.slice(lf.indexOf('\n') + 1)) === marked[1]; }
+  // Named mutant "NOTESLINE1": hash only what follows line 1; reddens "a marked page with a note at the end of line 1 is the user's".
+  if (marked) { return sha256(text.replace(marked[1], '')) === marked[1]; }
   return RELEASED.has(sha256(lf));
 }
 
@@ -80,10 +82,14 @@ function createFile(file, bytes) {
 /** @returns {string} the file in the config folder that now holds exactly these bytes */
 function saveCopy(bytes, installedPath) {
   // npm runs postinstall inside the package folder, which the next upgrade deletes: a relative folder would go there.
-  // Named mutant "NOTESRELATIVE": drop the check; reddens "a config folder given as a relative path gives failed and writes nothing".
-  const override = process.env.AMICUS_CONFIG_DIR;
-  if (override && !path.isAbsolute(override)) { throw new Error('AMICUS_CONFIG_DIR must be an absolute path'); }
   const first = userNotesPath();
+  // getConfigDir() resolves a relative AMICUS_CONFIG_DIR, so the variable is checked too.
+  // Named mutant "NOTESRELATIVE": drop the variable half; reddens "a config folder given as a relative path gives failed and writes nothing".
+  // Named mutant "NOTESRELHOME": drop the path half; reddens "a relative home folder gives failed and writes nothing".
+  const override = process.env.AMICUS_CONFIG_DIR;
+  if ((override && !path.isAbsolute(override)) || !path.isAbsolute(first)) {
+    throw new Error('the config folder for your notes must be an absolute path: check AMICUS_CONFIG_DIR, or HOME (USERPROFILE on Windows)');
+  }
   // Named mutant "NOTESMODE": drop the mode; reddens "the config folder is made private to the user".
   fs.mkdirSync(path.dirname(first), { recursive: true, mode: 0o700 });
   for (let n = 1; ; n++) {

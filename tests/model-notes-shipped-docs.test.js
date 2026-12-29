@@ -12,7 +12,8 @@ describe('the shipped model notes are one page of measured facts (issue 380)', (
   });
   it('carries the fingerprint of its own text, or an upgrade would keep it as the user\'s', () => {
     const lf = notes.replace(/\r/g, '');
-    const actual = require('crypto').createHash('sha256').update(lf.slice(lf.indexOf('\n') + 1)).digest('hex');
+    const unsigned = lf.replace(/^(<!-- amicus-shipped-notes sha256=)[0-9a-f]{64}/, '$1');
+    const actual = require('crypto').createHash('sha256').update(unsigned).digest('hex');
     if (!lf.startsWith(`<!-- amicus-shipped-notes sha256=${actual}:`)) {
       throw new Error(`The page changed. Set the value in the first line of skills/second-opinion/MODEL-NOTES.md to sha256=${actual}`);
     }

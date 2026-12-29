@@ -9,7 +9,8 @@ const { installCouncilSkill } = require('../src/utils/claude-register');
 const RELEASED = fs.readFileSync(path.join(__dirname, 'fixtures', 'model-notes-4.25.0.md'));
 const sha = (text) => require('crypto').createHash('sha256').update(text.replace(/\r/g, '')).digest('hex');
 const BODY = '# Model notes\n\n- a fact\n';
-const MARKED = `<!-- amicus-shipped-notes sha256=${sha(BODY)}: test page -->\n${BODY}`;
+const UNSIGNED = `<!-- amicus-shipped-notes sha256=: test page -->\n${BODY}`;
+const MARKED = UNSIGNED.replace('sha256=', `sha256=${sha(UNSIGNED)}`);
 const MINE = Buffer.from('# mine\r\ngemini is slow\r\n');
 
 let root; let configDir; let installed; let saved;
@@ -52,6 +53,8 @@ describe('keepUserNotes', () => {
 
   test.each([
     ['with a lesson added', `${MARKED}- my lesson\n`],
+    ['with a note at the end of line 1', MARKED.replace(' -->\n', ' --> my note\n')],
+    ['with a note inside the comment', MARKED.replace(': test page', ': test page, my note')],
     ['with no fingerprint', '<!-- amicus-shipped-notes: test page -->\n# Model notes\n'],
     ['with an unreadable fingerprint', MARKED.replace(/sha256=\w{8}/, 'sha256=????????')],
     ['with no line break at all', MARKED.split('\n')[0]],
@@ -74,7 +77,22 @@ describe('keepUserNotes', () => {
     try {
       const kept = keepUserNotes(installed);
       expect(kept.status).toBe('failed');
-      expect(kept.error.message).toMatch(/AMICUS_CONFIG_DIR must be an absolute path/);
+      expect(kept.error.message).toMatch(/absolute path.*AMICUS_CONFIG_DIR.*HOME/);
+      expect(fs.existsSync(relative)).toBe(false);
+    } finally {
+      fs.rmSync(relative, { recursive: true, force: true });
+    }
+  });
+
+  test('a relative home folder gives failed and writes nothing', () => {
+    const relative = `amicus-relhome-${process.pid}-${Date.now()}`;
+    delete process.env.AMICUS_CONFIG_DIR;
+    process.env.HOME = relative;
+    put(installed, MINE);
+    try {
+      const kept = keepUserNotes(installed);
+      expect(kept.status).toBe('failed');
+      expect(kept.error.message).toMatch(/absolute path.*AMICUS_CONFIG_DIR.*HOME/);
       expect(fs.existsSync(relative)).toBe(false);
     } finally {
       fs.rmSync(relative, { recursive: true, force: true });
