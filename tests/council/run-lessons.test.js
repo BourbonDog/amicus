@@ -97,7 +97,8 @@ describe('seatFactsOf', () => {
       expect(retried(row('a', { waveId: 'r-s1r1' }))).toBe(false);
     });
     test('the failed attempt was another seat\'s', () => {
-      expect(retried(row('a', { waveId: 'r-s1r1' }), superseded('b'))).toBe(false);
+      const runStats = [row('a', { waveId: 'r-s1r1' }), row('b', { waveId: 'r-s1r1' }), superseded('b')];
+      expect(seatFactsOf({ runStats }).map(f => f.retried)).toEqual([false, true]);
     });
     test('a second attempt that left no leg is not mentioned', () => {
       expect(retried(lost('a'), superseded('a'))).toBe(false);
