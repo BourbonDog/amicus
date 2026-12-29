@@ -189,11 +189,13 @@ function statusPayload(project, taskId) {
     const say = run.error.tree === true ? mcpTreeWording : (s) => s;
     payload.reason = say(`${run.error.code}: ${run.error.message}`) + (typeof run.error.hint === 'string' && run.error.hint ? ` → ${say(run.error.hint)}` : ''); // the CLI's own arrow (error-doc.js :: failJson)
   }
-  // Issue 380: facts about the seats for the user's own notes. run.json is a file in the tree, so only entries of the known shape pass.
-  // Named mutant "LESSONSWHILERUNNING": drop the status test; reddens tests/mcp-council-status.test.js "a running run: neither field".
-  // Named mutant "LESSONSUNCHECKED": `(run.lessons || [])` for the check; reddens the same file's "a list with nothing usable: neither field".
-  const lessons = run.status === 'running' ? [] : require('./council/run-lessons').checkedLessons(run.lessons);
-  if (lessons.length) { Object.assign(payload, { lessons, notesFile: require('./utils/user-notes-path').userNotesPath() }); }
+  // Issue 380: the user's own notes, as this process finds them, and facts about the seats for them. run.json is a file in the tree, so only entries of the known shape pass.
+  // Named mutant "LESSONSWHILERUNNING": `true` for the status test; reddens tests/mcp-council-status.test.js "a running run: neither field".
+  // Named mutant "LESSONSUNCHECKED": `(run.lessons || [])` for the check; reddens the same file's "a list with nothing usable: the notes file only".
+  if (run.status !== 'running') {
+    const lessons = require('./council/run-lessons').checkedLessons(run.lessons);
+    Object.assign(payload, lessons.length && { lessons }, { notesFile: require('./utils/user-notes-path').userNotesPath() });
+  }
   return markLive(sanitizeRunText(payload));
 }
 

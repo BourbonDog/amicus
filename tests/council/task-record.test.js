@@ -184,4 +184,22 @@ describe('a whole run', () => {
     expect(result.exitCode).toBe(0);
     expect(stderr).toContain('Notice: council task-run record not written: ');
   });
+
+  test('facts that cannot be worked out print a Notice for the lessons and one for the record, and do not fail the run', async () => {
+    let run2;
+    jest.isolateModules(() => {
+      jest.doMock('../../src/council/run-lessons', () => ({ seatFactsOf: () => { throw new Error('bad row'); }, lessonsOf: () => [] }));
+      run2 = require('../../src/council/run').runCouncil;
+    });
+    jest.dontMock('../../src/council/run-lessons');
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const { exitCode, run: doc } = await run2(baseOptions(tmp, { intent: 'task' }), { launchers: scriptedLaunchers(task()), statsFn: () => [], installSignalAbortFn: () => () => {} });
+      const stderr = spy.mock.calls.map(c => c[0]).join('');
+      expect([exitCode, doc.status]).toEqual([0, 'complete']);
+      expect(stderr).toContain('Notice: council lessons not written: bad row\n');
+      expect(stderr).toContain('Notice: council task-run record not written: ');
+      expect(fs.existsSync(file())).toBe(false);
+    } finally { spy.mockRestore(); }
+  });
 });

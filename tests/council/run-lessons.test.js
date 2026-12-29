@@ -22,10 +22,10 @@ const textsOf = (input, opts) => lessonsOf(seatFactsOf(input), opts).map(l => `$
 describe('lessonsOf: one row of the table each', () => {
   test.each([
     ['lost', [lost('m')], [], ['seat-lost: delivered no review']],
-    ['lost twice', [lost('m'), superseded('m')], [], ['seat-lost: delivered no review, even after a second attempt']],
+    ['lost twice', [lost('m', { waveId: 'r-s1r1' }), superseded('m')], [], ['seat-lost: delivered no review, even after a second attempt']],
     ['retried', [row('m', { waveId: 'r-s1r1' }), superseded('m')], [], ['seat-retried: needed a second attempt to deliver its review']],
-    ['repaired', [row('m', { conformance: 'repaired' })], [], ['answer-repaired: one of its answers had to be repaired before it could be read']],
-    ['unreadable', [row('m', { conformance: 'unstructured' })], [], ['answer-unreadable: one of its answers could not be read']],
+    ['repaired', [row('m', { conformance: 'repaired' })], [], ['answer-repaired: had to be asked again for one of its answers']],
+    ['unreadable', [row('m', { conformance: 'unstructured' })], [], ['answer-unreadable: gave no usable answer to one of its questions']],
     ['not delivered, so not called unreadable', [lost('m', { conformance: 'unstructured' })], [], ['seat-lost: delivered no review']],
     ['one search refused', [row('m')], [web('m', { searches: { ok: 3, failed: 1, limited: 1 } })],
       ['searches-refused: 1 of its 4 web searches was refused for too many requests']],
@@ -35,10 +35,10 @@ describe('lessonsOf: one row of the table each', () => {
       ['searches-refused: its only web search was refused for too many requests']],
     ['failed for another reason', [row('m')], [web('m', { searches: { ok: 1, failed: 3 } })], []],
     ['none of three opened', [row('m')], [web('m', { cited: cites('none', 'search', 'none') })],
-      ['pages-not-opened: cited 3 addresses and never opened 3 of them']],
+      ['pages-not-opened: cited 3 addresses, 3 of them with no record that it opened them']],
     ['one of three', [row('m')], [web('m', { cited: cites('opened', 'search', 'opened') })],
-      ['pages-not-opened: cited 3 addresses and never opened 1 of them']],
-    ['one of one', [row('m')], [web('m', { cited: cites('search') })], ['pages-not-opened: cited 1 address and never opened it']],
+      ['pages-not-opened: cited 3 addresses, 1 of them with no record that it opened it']],
+    ['one of one', [row('m')], [web('m', { cited: cites('search') })], ['pages-not-opened: cited 1 address, with no record that it opened it']],
     ['a clean seat', [row('m')], [web('m', { searches: { ok: 2, failed: 0 }, cited: cites('opened') })], []],
   ])('%s', (_name, runStats, sources, expected) => {
     expect(textsOf({ runStats, sources, seats: buildSeats(['m']) })).toEqual(expected);
@@ -78,11 +78,44 @@ describe('seatFactsOf', () => {
   });
 
   test.each(['r-d1', 'r-rv'])('a debate answer that was asked for again (%s) is not a second attempt at the review', (waveId) => {
-    expect(seatFactsOf({ runStats: [row('a'), superseded('a', waveId)] })[0].retried).toBe(false);
+    expect(seatFactsOf({ runStats: [row('a', { waveId: 'r-s1r1' }), superseded('a', waveId)] })[0].retried).toBe(false);
   });
 
-  test.each(['r-s1r1', 'r-c1r1', 'r-l2r1', 'r-s1o1'])('a row from the retry wave %s is a second attempt, with no superseded row too', (waveId) => {
-    expect(seatFactsOf({ runStats: [row('a', { waveId })] })[0].retried).toBe(true);
+  describe('retried: the model\'s own first attempt failed, and the row is from a second one', () => {
+    const retried = (own, ...others) => seatFactsOf({ runStats: [own, ...others] })[0].retried;
+    test.each([['r-s1', 'r1'], ['r-c1', 'r1'], ['r-l2', 'r1'], ['r-s1', 'o1']])('wave %s, then its %s', (wave, retry) => {
+      expect(retried(row('a', { waveId: wave + retry }), superseded('a', wave))).toBe(true);
+      expect(retried(row('a', { waveId: wave + retry, resolvedModel: 'v/a' }), { ...superseded('a', wave), resolvedModel: 'v/a' })).toBe(true);
+    });
+    test('a retry that was not launched: the row is still the first attempt', () => {
+      expect(retried(lost('a', { waveId: 'r-s1' }), superseded('a'))).toBe(false);
+    });
+    test('the first attempt was another model\'s', () => {
+      expect(retried(row('a', { waveId: 'r-s1r1', resolvedModel: 'v/b' }), { ...superseded('a'), resolvedModel: 'v/a' })).toBe(false);
+    });
+    test('the first wave died before any model answered', () => {
+      expect(retried(row('a', { waveId: 'r-s1r1' }))).toBe(false);
+    });
+    test('the failed attempt was another seat\'s', () => {
+      expect(retried(row('a', { waveId: 'r-s1r1' }), superseded('b'))).toBe(false);
+    });
+    test('a second attempt that left no leg is not mentioned', () => {
+      expect(retried(lost('a'), superseded('a'))).toBe(false);
+    });
+  });
+
+  test('conformance is none when another model wrote the seat\'s ranking, for that seat only', () => {
+    const judged = (own, judge) => [row('t', { conformance: 'unstructured', ...own }), row('t', { role: 'judge', conformance: 'unstructured', ...judge })];
+    const of = (...rows) => seatFactsOf({ runStats: rows.flat() }).map(f => f.conformance);
+    expect(of(judged({ resolvedModel: 'v/b' }, { resolvedModel: 'v/a' }))).toEqual(['none']);
+    expect(of(judged({ resolvedModel: 'v/a' }, { resolvedModel: 'v/a' }))).toEqual(['unstructured']);
+    expect(of(judged({ resolvedModel: 'v/a' }, {}))).toEqual(['unstructured']); // the judge left no leg: nothing says it was another model
+    expect(of(judged({ seat: 't#1', resolvedModel: 'v/b' }, { seat: 't#1', resolvedModel: 'v/a' }),
+      judged({ seat: 't#2', resolvedModel: 'v/a' }, { seat: 't#2', resolvedModel: 'v/a' }))).toEqual(['none', 'unstructured']);
+  });
+
+  test('a preset name with spaces around it keeps its place on the bench', () => {
+    expect(seatFactsOf({ runStats: [row('b'), row('a')], seats: buildSeats([' a ', 'b']) }).map(f => f.model)).toEqual(['a', 'b']);
   });
 
   test('twins, the first one healed: only it was retried', () => {
@@ -128,41 +161,70 @@ describe('a whole run', () => {
   async function run(script, over) {
     const spy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      await runCouncil(baseOptions(tmp, over), { launchers: scriptedLaunchers(script), appendRunFn: jest.fn(), statsFn: () => [], installSignalAbortFn: () => () => {} });
+      const launchers = scriptedLaunchers(script);
+      const { exitCode } = await runCouncil(baseOptions(tmp, over), { launchers, appendRunFn: jest.fn(), statsFn: () => [], installSignalAbortFn: () => () => {} });
       const read = f => fs.readFileSync(path.join(tmp, 'council-abc123', f), 'utf-8');
-      return { read, doc: JSON.parse(read('run.json')), stderr: spy.mock.calls.map(c => c[0]).join('') };
+      return { read, exitCode, prompts: launchers.calls.map(c => c.prompt), doc: JSON.parse(read('run.json')), stderr: spy.mock.calls.map(c => c[0]).join('') };
     } finally { spy.mockRestore(); }
   }
   const status = async () => JSON.parse((await require('../../src/mcp-server').handlers.amicus_status({ taskId: 'abc123' }, tmp)).content[0].text);
-  const unopened = (model) => ({ ...mkLeg(model, review(model)), sources: { searches: { ok: 1, failed: 0 }, pages: [], cited: cites('search', 'none', 'none') } });
+  const unopened = (model) => ({ ...mkLeg(model, review(model)), sources: { searches: { ok: 1, failed: 1, limited: 1 }, pages: [], cited: cites('search', 'none', 'none') } });
   const happy = happyScript();
-  const NOT_OPENED = 'cited 3 addresses and never opened 3 of them';
+  const ofUnopened = (seat) => [
+    { ...seat, kind: 'searches-refused', text: '1 of its 2 web searches was refused for too many requests' },
+    { ...seat, kind: 'pages-not-opened', text: 'cited 3 addresses, 3 of them with no record that it opened them' }];
+  // gemini needs a second attempt, gpt opens nothing.
+  const eventful = { ...happy, 'abc123-s1': o => okWave(o.models.map(m => (m === 'gpt' ? unopened(m) : m === 'gemini' ? mkLeg(m, '', 'error') : mkLeg(m, review(m))))),
+    'abc123-s1r1': o => okWave(o.models.map(m => mkLeg(m, review(m)))) };
 
-  test('a seat that opened nothing: in run.json and in amicus_status with the notes file, and in no prompt', async () => {
-    const { read, doc, stderr } = await run({ ...happy, 'abc123-s1': o => okWave(o.models.map(m => (m === 'gpt' ? unopened(m) : mkLeg(m, review(m))))) });
-    const lessons = [{ model: 'gpt', kind: 'pages-not-opened', text: NOT_OPENED }];
+  test('the lessons are in run.json and in amicus_status with the notes file, and in no prompt', async () => {
+    const { read, doc, stderr, prompts } = await run(eventful);
+    const lessons = [{ model: 'gemini', kind: 'seat-retried', text: 'needed a second attempt to deliver its review' }, ...ofUnopened({ model: 'gpt' })];
     expect(doc.lessons).toEqual(lessons);
     expect(validate(doc) || validate.errors).toBe(true);
     expect(validate({ ...doc, lessons: [{ ...lessons[0], kind: 'other' }] })).toBe(false);
     expect(await status()).toMatchObject({ status: 'complete', lessons, notesFile: userNotesPath() });
-    for (const f of ['bundle-stage2.md', 'chair-packet.md', 'verdict.json', 'report.html']) { expect(read(f)).not.toContain('never opened'); }
-    expect(stderr).not.toContain('never opened');
+    expect(prompts.length).toBeGreaterThanOrEqual(4); // Stage 1, its retry, the judges, the chair
+    const shown = [...prompts, ...['bundle-stage2.md', 'chair-packet.md', 'verdict.json', 'report.html'].map(read), stderr];
+    for (const { text } of lessons) { for (const s of shown) { expect(s).not.toContain(text); } }
   });
 
-  test('a clean run has no lessons key, and its status has neither field', async () => {
+  test('lessons that cannot be written print a Notice and change nothing else', async () => {
+    const plain = await run(eventful);
+    fs.rmSync(path.join(tmp, 'council-abc123'), { recursive: true });
+    const runState = require('../../src/council/run-state');
+    const real = runState.checkpoint;
+    const spy = jest.spyOn(runState, 'checkpoint').mockImplementation((dir, patch) => { if (patch.lessons) { throw new Error('disk full'); } return real(dir, patch); });
+    let blocked;
+    try { blocked = await run(eventful); } finally { spy.mockRestore(); }
+    expect([blocked.exitCode, blocked.doc.status, blocked.doc.stages.map(s => [s.name, s.status])])
+      .toEqual([plain.exitCode, plain.doc.status, plain.doc.stages.map(s => [s.name, s.status])]);
+    expect(blocked.doc).not.toHaveProperty('lessons');
+    expect(blocked.stderr).toContain('Notice: council lessons not written: disk full\n');
+  });
+
+  test('a clean run has no lessons key, and its status names only the notes file', async () => {
     const { doc } = await run(happy);
     expect(doc.status).toBe('complete');
     expect(doc).not.toHaveProperty('lessons');
     const body = await status();
     expect(body).not.toHaveProperty('lessons');
-    expect(body).not.toHaveProperty('notesFile');
+    expect(body.notesFile).toBe(userNotesPath());
   });
 
   test('the list of findings was fine and only the ranking answer was repaired: the sentence is still true', async () => {
     const good = happy['abc123-s2']().wave.legs[0].summary;
     const { doc } = await run({ ...happy, 'abc123-s2': () => { const w = happy['abc123-s2'](); w.wave.legs[0].summary = 'no block'; return w; },
       'abc123-q1': () => okWave([mkLeg('gemini', good)]) });
-    expect(doc.lessons).toEqual([{ model: 'gemini', kind: 'answer-repaired', text: 'one of its answers had to be repaired before it could be read' }]);
+    expect(doc.lessons).toEqual([{ model: 'gemini', kind: 'answer-repaired', text: 'had to be asked again for one of its answers' }]);
+  });
+
+  test('the review came from a substitute and the unreadable ranking from the first model: nothing is said of the substitute', async () => {
+    const bad = m => mkLeg(m, 'no block');
+    const { doc } = await run({ ...happy, 'abc123-s1': o => okWave(o.models.map(m => ({ ...mkLeg(m, review(m)), ...(m === 'gemini' && { model: 'v/substitute' }) }))),
+      'abc123-s2': () => { const w = happy['abc123-s2'](); w.wave.legs[0] = bad('gemini'); return w; },
+      'abc123-q1': () => okWave([bad('gemini')]), 'abc123-q2': () => okWave([bad('gemini')]) });
+    expect(doc).not.toHaveProperty('lessons');
   });
 
   test('twins, the first one dead after two attempts: its loss and its twin\'s pages each name the right seat', async () => {
@@ -173,7 +235,7 @@ describe('a whole run', () => {
       'abc123-s2': o => okWave(o.models.map(m => mkLeg(m, votes))) }, { models: ['gemini', 'gemini', 'qwen'] });
     expect(doc.lessons).toEqual([
       { model: 'gemini', seat: 'gemini#1', kind: 'seat-lost', text: 'delivered no review, even after a second attempt' },
-      { model: 'gemini', seat: 'gemini#2', kind: 'pages-not-opened', text: NOT_OPENED },
+      ...ofUnopened({ model: 'gemini', seat: 'gemini#2' }),
     ]);
   });
 

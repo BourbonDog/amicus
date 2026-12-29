@@ -119,7 +119,7 @@ describe('amicus_status on council runIds (pointer resolution)', () => {
 
   // Issue 380. run.json is a file in the project, so its lessons are checked like the rest of it.
   describe('lessons', () => {
-    const lesson = { model: 'gpt', kind: 'pages-not-opened', text: 'cited 5 addresses and never opened 5 of them' };
+    const lesson = { model: 'gpt', kind: 'pages-not-opened', text: 'cited 5 addresses, 5 of them with no record that it opened them' };
     const statusWith = async (state, extra) => { seedRun(state, extra); return parse(await handlers.amicus_status({ taskId: 'abc123' }, tmp)); };
 
     test('an ended run with lessons: the list and the notes file', async () => {
@@ -129,12 +129,17 @@ describe('amicus_status on council runIds (pointer resolution)', () => {
     });
 
     test.each([
-      ['a running run', 'running', { lessons: [lesson] }],
       ['a run.json from an older release', 'complete', {}],
       ['a list with nothing usable', 'complete', { lessons: [{ ...lesson, kind: 'other' }, { ...lesson, text: 5 }] }],
       ['no list at all', 'complete', { lessons: 'x' }],
-    ])('%s: neither field', async (_name, state, extra) => {
+    ])('%s: the notes file only', async (_name, state, extra) => {
       const body = await statusWith(state, extra);
+      expect(body).not.toHaveProperty('lessons');
+      expect(body.notesFile).toBe(require('../src/utils/user-notes-path').userNotesPath());
+    });
+
+    test('a running run: neither field', async () => {
+      const body = await statusWith('running', { lessons: [lesson] });
       expect(body).not.toHaveProperty('lessons');
       expect(body).not.toHaveProperty('notesFile');
     });

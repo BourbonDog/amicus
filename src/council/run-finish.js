@@ -107,11 +107,15 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   // and the exit code never move. Silent when no row carries the rider (byte-identical stderr).
   for (const row of lateErrorRowsOf(verdict && verdict.runStats)) { process.stderr.write(formatDegrade(row)); }
   // Issue 380: for the host, in run.json only, and after every prompt was sent.
-  // Named mutant "LESSONSEMPTY": drop the length test; reddens tests/council/run-lessons.test.js "a clean run has no lessons key, and its status has neither field".
+  // Named mutant "LESSONSEMPTY": drop the length test; reddens tests/council/run-lessons.test.js "a clean run has no lessons key, and its status names only the notes file".
   // Named mutant "SEATSUNWIRED": drop `seats: o.seats`; reddens the same file's "twins, the first one dead after two attempts: its loss and its twin's pages each name the right seat".
-  const facts = seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats });
-  const lessons = lessonsOf(facts, { intent: o.intent });
-  if (lessons.length) { runState.checkpoint(o.runDir, { lessons }); }
+  // Named mutant "LESSONSFAILTHERUN": drop the try; reddens the same file's "lessons that cannot be written print a Notice and change nothing else".
+  let facts; // left undefined when they cannot be worked out: the task-run record below then says that it was not written
+  try {
+    facts = seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats });
+    const lessons = lessonsOf(facts, { intent: o.intent });
+    if (lessons.length) { runState.checkpoint(o.runDir, { lessons }); }
+  } catch (e) { process.stderr.write(`Notice: council lessons not written: ${e.message}\n`); }
   // Named mutant "REVIEWTOO": `if (true)`; reddens tests/council/task-record.test.js "a review run writes nothing here".
   // Named mutant "LENSSKIPPED": add `&& !o.lenses`; reddens tests/council/task-record.test.js "a task run with lenses is recorded too".
   // Named mutant "FAILSTHERUN": drop the try; reddens tests/council/task-record.test.js "a record that cannot be written prints a Notice and does not fail the run".

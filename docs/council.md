@@ -350,19 +350,20 @@ the exit code nor the reliability numbers.
 |---|---|
 | `seat-lost` | `delivered no review`, and `, even after a second attempt` when the record shows one |
 | `seat-retried` | `needed a second attempt to deliver its review` |
-| `answer-repaired` | `one of its answers had to be repaired before it could be read` |
-| `answer-unreadable` | `one of its answers could not be read` |
+| `answer-repaired` | `had to be asked again for one of its answers` |
+| `answer-unreadable` | `gave no usable answer to one of its questions` |
 | `searches-refused` | `2 of its 4 web searches were refused for too many requests` |
-| `pages-not-opened` | `cited 5 addresses and never opened 5 of them` |
+| `pages-not-opened` | `cited 5 addresses, 5 of them with no record that it opened them` |
 
 "One of its answers" is the seat's list of findings or its ranking of the others: the record keeps the worse of
-the two. An address counts as never opened when `sources` marks it `search` or `none`; one that the seat reached
-through a redirect counts too, because amicus does not see where a redirect ends. When a model sits on the bench twice
-and a seat's second attempt left no record of its own, the text does not mention that attempt.
+the two. When another model wrote the ranking (a `--fallback` substitute), neither text appears. A second attempt is
+mentioned only after a failed first one by the same model; one that left no record of its own goes unmentioned. An
+address has no record when `sources` marks it `search` or `none`. A seat that was given web search but no page tool can
+only cite what it saw in search results.
 
-`amicus_status` and `amicus_wait` return the same `lessons` once the run has ended, with `notesFile`: the path of
-your own model notes, `model-notes.md` in the amicus config folder. amicus does not write lessons there. Your agent
-can offer you a note and write it after you agree.
+Once the run has ended, `amicus_status` and `amicus_wait` return the same `lessons`, when there are some. For every
+council run that has ended they also return `notesFile`: the path of your own model notes, `model-notes.md` in the amicus
+config folder. amicus does not write lessons there. Your agent can offer you a note and write it after you agree.
 
 Two more files appear when the run was started through **`amicus_council_run`** rather than the
 CLI, both written by the MCP handler before it spawns the engine:
@@ -2172,9 +2173,9 @@ heading `Task runs (what each seat did; no peer ranking, and not counted above)`
 |---|---|
 | `runs` | Distinct task runs. `lowN` is `true` under 3. |
 | `seats`, `delivered` | Seats the model filled, and how many delivered an answer (`delivered n/m` in the text table). |
-| `retried` | Seats that were run a second time. |
-| `conformance` | Tally of `{clean, repaired, unstructured, none}`, as above. |
-| `pagesOpened`, `cited`, `citedNotOpened` | Summed over the seats that have web facts; `null` when none has. |
+| `retried` | Seats whose record is from a second attempt, after a failed first one by the same model. |
+| `conformance` | Tally of `{clean, repaired, unstructured, none}`: the worse of the seat's answer and its ranking of the others. `none` when nothing was checked, or when another model wrote the ranking. |
+| `pagesOpened`, `cited`, `citedNotOpened` | Pages opened, addresses cited, and cited addresses with no record that the seat opened them. Summed over the seats that have web facts; `null` when none has. |
 
 This is the data source the `second-opinion` skill's Stage 0 model recommendations and the
 `MODEL-NOTES.md` quantitative table both read — **never hand-edit reliability numbers there**;
