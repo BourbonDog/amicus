@@ -5,6 +5,13 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Upgrades now deliver new model notes, and your own notes move to the config folder.** Every install replaces the
+  council skill's `MODEL-NOTES.md`. If you had edited it, it is first copied to `model-notes.md` in the amicus config
+  folder (`~/.config/amicus` by default), and the install prints where. Upgrades never change that file. If the copy
+  cannot be made, your file is left as it was and the install warns you. (#380)
+
 ## [4.25.0] - 2026-12-29
 
 A page that a council seat cannot read now goes to an outside page reader, so the seat gets its text instead of an error.

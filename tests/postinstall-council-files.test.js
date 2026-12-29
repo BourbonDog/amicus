@@ -12,8 +12,8 @@ describe('COUNCIL_FILES install list (spec §4.8)', () => {
     expect(byFile['SKILL.md']).toBe('overwrite');
     expect(byFile['COUNCIL-DESIGN.md']).toBe('overwrite');
   });
-  test('MODEL-NOTES.md stays if-missing (machine-local user data)', () => {
-    expect(byFile['MODEL-NOTES.md']).toBe('if-missing');
+  test('MODEL-NOTES.md is overwrite: it is a shipped page now (user notes live in the config folder)', () => {
+    expect(byFile['MODEL-NOTES.md']).toBe('overwrite');
   });
   test('MANUAL-ORCHESTRATION.md is installed (overwrite)', () => {
     expect(byFile['MANUAL-ORCHESTRATION.md']).toBe('overwrite');

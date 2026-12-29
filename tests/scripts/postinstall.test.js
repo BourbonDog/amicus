@@ -37,7 +37,7 @@ describe('postinstall skill installation', () => {
       { file: 'COUNCIL-DESIGN.md', mode: 'overwrite' },
       { file: 'SEAT-BRIEFS.md', mode: 'overwrite' },
       { file: 'MANUAL-ORCHESTRATION.md', mode: 'overwrite' },
-      { file: 'MODEL-NOTES.md', mode: 'if-missing' },
+      { file: 'MODEL-NOTES.md', mode: 'overwrite' },
     ]);
   });
 
@@ -48,11 +48,18 @@ describe('postinstall skill installation', () => {
     }
   });
 
-  test('MODEL-NOTES.md is NEVER overwritten (user data)', () => {
-    fs.mkdirSync(councilDest(), { recursive: true });
-    fs.writeFileSync(path.join(councilDest(), 'MODEL-NOTES.md'), 'USER LEARNED DATA');
-    installCouncilSkill();
-    expect(fs.readFileSync(path.join(councilDest(), 'MODEL-NOTES.md'), 'utf-8')).toBe('USER LEARNED DATA');
+  test('MODEL-NOTES.md edited by the user is moved, never lost', () => {
+    const savedConfigDir = process.env.AMICUS_CONFIG_DIR;
+    process.env.AMICUS_CONFIG_DIR = path.join(homeDir, 'config');
+    try {
+      fs.mkdirSync(councilDest(), { recursive: true });
+      fs.writeFileSync(path.join(councilDest(), 'MODEL-NOTES.md'), 'USER LEARNED DATA');
+      installCouncilSkill();
+      expect(fs.readFileSync(path.join(homeDir, 'config', 'model-notes.md'), 'utf-8')).toBe('USER LEARNED DATA');
+      expect(fs.readFileSync(path.join(councilDest(), 'MODEL-NOTES.md'), 'utf-8')).not.toBe('USER LEARNED DATA');
+    } finally {
+      process.env.AMICUS_CONFIG_DIR = savedConfigDir;
+    }
   });
 
   test('SKILL.md and COUNCIL-DESIGN.md ARE overwritten on update', () => {

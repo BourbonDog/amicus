@@ -1,0 +1,126 @@
+'use strict';
+
+/**
+ * @module utils/user-notes-move
+ * The installed MODEL-NOTES.md used to hold shipped notes and the user's own in one file (issue 380). Before an
+ * install replaces it, a file amicus did not ship is copied to the config folder, so nothing the user wrote is lost.
+ * Runs inside npm's postinstall: repo files and Node built-ins only.
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { userNotesPath } = require('./user-notes-path');
+
+const MARKER = '<!-- amicus-shipped-notes';
+
+/** SHA-256 (LF line endings) of every MODEL-NOTES.md released without the marker, by first tag. Frozen. */
+const RELEASED = new Set([
+  '26e6301507457e570905ed4edb991ea8433bab720e5e0c01c3c135bc4a8bd0e3', // v1.0.0
+  'c843c5243a7613daeb572e1b01b12a7721dc44835a737960aefb2365609ed4d7', // v1.2.0
+  '3d51119b8047ce3ca641a70b503a05e5c0426b2486d15216cd1685977f34d84a', // v1.4.0
+  'e72fe37de690f61d1bc10a54f9a022ec2b2aab749a1980e1f10fbd46bf065c0e', // v1.8.1
+  '278418a01a00a3f832334a00b1db5c6805de8c0111c3761f290dd87f82fe5c57', // v2.0.0
+  '5f530d07c1baa373e04957f98d91b9d888faa1c77724925ac9c455079edf6293', // v2.2.0
+  '36fad9a3b2e24c39df018b25a741919a2c2bc0ffd89fe7a1431592d8682cd5a3', // v4.1.0
+  '25cffc8978ae76831d6ae0671d7b0e9d821ffdfa0a7250531587b82ee8f2d952', // v4.4.0
+  '025c027960ec94e3b46d760d4a1b4b4c77b0f56b5c31a44613819734e138b904', // v4.6.1
+  'd24136001d81fc0e976e99391704b52f02fedb8a70f925e4202fa7017f4ccf7c', // v4.7.0
+  '9210a755e5175e41160b600c547e54133db9bf1e2f05bcf22b5907e75d1cd5c5', // v4.9.0
+  '3e0df2b97ddeb4445def82a04db9ef32f64b5bf4452d3edc0e4b9a98900293cc', // v4.12.0
+  '001727dde83df8b694d24042f922ad920236ffbac666c01858d0f16c22533308', // v4.13.0
+  '4012c6f2f2fad1c9da9a8dbb3b4ae3100101afc0708b9b96faec9003e4e6e0e6', // v4.14.1
+  '7dea8c5741ac837495d4c5c425eb961abc983086535bf3d851b04f0087d074ab', // v4.14.2
+  '4c152338f10c09161f9d96b3ead436d0df4226f6ffbcc920db03f108ff3f5674', // v4.16.1
+  'babfc968e65bb88f2cc97f4e45e5e61f353cfe067483deaa9b23a7f857cfd28c', // v4.17.0
+  '48847631723d55aeae11e13ecca661ddb4f5479375fa28acda65402ae4dc1573', // v4.18.0
+  'fbcdd73fb44531c6cfb400def28f156f761d6d5dddf45610d5d058e8eb029b82', // v4.19.0
+  'db5595d7e3b418a3f77271e5e5959e81ef32396bf3d84522f429b10beb63063a', // v4.22.0
+]);
+
+function isShipped(bytes) {
+  // Named mutant "NOTESBOM": drop the replace; reddens tests/user-notes-move.test.js "a marked page (with a byte-order mark) is shipped".
+  if (bytes.toString('utf8').replace(/^\uFEFF/, '').startsWith(MARKER)) { return true; }
+  // latin1 maps every byte to one character, so removing \r changes nothing else.
+  // Named mutant "NOTESCRLF": drop the replace; reddens "a released file with Windows line endings is shipped".
+  const lf = bytes.toString('latin1').replace(/\r/g, '');
+  return RELEASED.has(crypto.createHash('sha256').update(lf, 'latin1').digest('hex'));
+}
+
+/** True when `candidate` is the file at `installedPath` under another name (never true for a link pointing at it). */
+function isSameFile(candidate, installedPath) {
+  const a = fs.statSync(candidate, { bigint: true });
+  const b = fs.lstatSync(installedPath, { bigint: true });
+  return a.ino === b.ino && a.dev === b.dev;
+}
+
+/** Create `file` with these bytes, never over an existing one; a write that fails leaves nothing behind. */
+function createFile(file, bytes) {
+  const fd = fs.openSync(file, 'wx');
+  let written = false;
+  try {
+    fs.writeFileSync(fd, bytes);
+    fs.fsyncSync(fd); // the old file is replaced next: the copy must be on disk first
+    written = true;
+  } finally {
+    fs.closeSync(fd);
+    // Named mutant "NOTESPARTIAL": drop the unlink; reddens "a write that fails part way leaves nothing behind".
+    if (!written) { fs.unlinkSync(file); }
+  }
+}
+
+/** @returns {string} the file in the config folder that now holds exactly these bytes */
+function saveCopy(bytes, installedPath) {
+  const first = userNotesPath();
+  fs.mkdirSync(path.dirname(first), { recursive: true });
+  for (let n = 1; ; n++) {
+    const to = n === 1 ? first : path.join(path.dirname(first), `model-notes-${n}.md`);
+    try {
+      createFile(to, bytes);
+      return to;
+    } catch (err) {
+      if (err.code !== 'EEXIST') { throw err; }
+    }
+    // Named mutant "NOTESDUPE": never return here; reddens "the same old file seen twice does not make a second copy".
+    // Named mutant "NOTESSAMEFILE": drop isSameFile; reddens "a user file that is the old file itself is not counted as a copy".
+    if (fs.readFileSync(to).equals(bytes) && !isSameFile(to, installedPath)) { return to; }
+  }
+}
+
+/**
+ * Make sure what is at `installedPath` may be replaced.
+ * @param {string} installedPath
+ * @returns {{status: 'none'|'shipped'|'moved'|'failed', to?: string, error?: Error}}
+ */
+function keepUserNotes(installedPath) {
+  let bytes;
+  try {
+    bytes = fs.readFileSync(installedPath);
+  } catch (error) {
+    return error.code === 'ENOENT' ? { status: 'none' } : { status: 'failed', error };
+  }
+  if (isShipped(bytes)) { return { status: 'shipped' }; }
+  try {
+    return { status: 'moved', to: saveCopy(bytes, installedPath) };
+  } catch (error) {
+    return { status: 'failed', error };
+  }
+}
+
+/**
+ * Install the shipped notes page, keeping the user's notes first.
+ * @param {string} source
+ * @param {string} installedPath
+ * @throws {Error} when the old file could not be kept (it is left untouched) or the copy failed
+ */
+function installNotesPage(source, installedPath) {
+  const kept = keepUserNotes(installedPath);
+  // Named mutant "NOTESFAILCOPY": drop the throw; reddens "on failed the old file stays, the warning names it and the file counts as failed".
+  if (kept.status === 'failed') { throw new Error(`${installedPath} was left as it was: ${kept.error.message}`); }
+  if (kept.status === 'moved') { console.log(`[amicus] Your model notes are now in ${kept.to}. Upgrades never change that file.`); }
+  // Removes the name, not what it points at: copying onto a link would write through it.
+  // Named mutant "NOTESTHROUGH": drop the rm; reddens "a second name for the same file (hard link) is not written through".
+  fs.rmSync(installedPath, { force: true });
+  fs.copyFileSync(source, installedPath);
+}
+
+module.exports = { keepUserNotes, installNotesPage };
