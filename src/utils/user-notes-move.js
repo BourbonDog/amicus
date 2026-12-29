@@ -55,6 +55,7 @@ function isSameFile(candidate, installedPath) {
 
 /** Create `file` with these bytes, never over an existing one; a write that fails leaves nothing behind. */
 function createFile(file, bytes) {
+  // Named mutant "NOTESCLOBBER": open with 'w'; reddens "both files survive when the user file already exists and differs".
   const fd = fs.openSync(file, 'wx');
   let written = false;
   try {
@@ -96,12 +97,14 @@ function keepUserNotes(installedPath) {
   try {
     bytes = fs.readFileSync(installedPath);
   } catch (error) {
+    // Only a missing file may read as 'none'. Named mutant "NOTESREADERR": always 'none'; reddens "an old file that cannot be read gives failed".
     return error.code === 'ENOENT' ? { status: 'none' } : { status: 'failed', error };
   }
   if (isShipped(bytes)) { return { status: 'shipped' }; }
   try {
     return { status: 'moved', to: saveCopy(bytes, installedPath) };
   } catch (error) {
+    // Named mutant "NOTESLOST": return 'shipped'; reddens "a config "folder" that is a regular file gives failed and leaves the old file alone".
     return { status: 'failed', error };
   }
 }
