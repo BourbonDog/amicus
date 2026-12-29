@@ -38,7 +38,7 @@ amicus key firecrawl <key>                # Save your own Firecrawl key, for the
 amicus provider add|list|test|remove      # Local / OpenAI-compatible servers ($0): Ollama, LM Studio, vLLM
 amicus init [--claude] [--desktop]        # Register skills + MCP on demand (postinstall re-run)
 amicus council tally <input.json> --json  # Deterministic tiers + street-cred (+ ledger append)
-amicus council stats [--json]             # Reviewer reliability from the ledger
+amicus council stats [--json]             # Reviewer reliability from the ledger; also lists task runs
 amicus council report <verdict.json> [--md|--html]   # Render the council run report
 amicus council validate <file> [--json]   # Validate a Stage-1 findings block (exit 0/2/1)
 amicus council verdict <tally.json> [--decisions <d.json>] [-o <out.json>] [--render]  # Build + write verdict.json

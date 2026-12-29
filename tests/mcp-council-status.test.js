@@ -117,6 +117,58 @@ describe('amicus_status on council runIds (pointer resolution)', () => {
     expect(body.legsComplete).toBe(2);
   });
 
+  // Issue 380. run.json is a file in the project, so its lessons are checked like the rest of it.
+  describe('lessons', () => {
+    const lesson = { model: 'gpt', kind: 'pages-not-opened', text: 'cited 5 addresses, 5 of them with no record that it opened them' };
+    const statusWith = async (state, extra) => { seedRun(state, extra); return parse(await handlers.amicus_status({ taskId: 'abc123' }, tmp)); };
+
+    test('an ended run with lessons: the list and the notes file', async () => {
+      const body = await statusWith('partial', { lessons: [lesson] });
+      expect(body.lessons).toEqual([lesson]);
+      expect(body.notesFile).toBe(require('../src/utils/user-notes-path').userNotesPath());
+    });
+
+    test('amicus_wait returns the same two fields for an ended run', async () => {
+      seedRun('complete', { lessons: [lesson] });
+      const body = parse(await handlers.amicus_wait({ taskId: 'abc123', timeoutMs: 1000 }, tmp));
+      expect(body).toMatchObject({ status: 'complete', timedOut: false, lessons: [lesson], notesFile: require('../src/utils/user-notes-path').userNotesPath() });
+    });
+
+    test.each([
+      ['a run.json from an older release', 'complete', {}],
+      ['a list with nothing usable', 'complete', { lessons: [{ ...lesson, kind: 'other' }, { ...lesson, text: 5 }] }],
+      ['no list at all', 'complete', { lessons: 'x' }],
+    ])('%s: the notes file only', async (_name, state, extra) => {
+      const body = await statusWith(state, extra);
+      expect(body).not.toHaveProperty('lessons');
+      expect(body.notesFile).toBe(require('../src/utils/user-notes-path').userNotesPath());
+    });
+
+    test('a running run: neither field', async () => {
+      const body = await statusWith('running', { lessons: [lesson] });
+      expect(body).not.toHaveProperty('lessons');
+      expect(body).not.toHaveProperty('notesFile');
+    });
+
+    test('with no home folder set there is no notes file, and the rest of the status is there', async () => {
+      const names = ['AMICUS_CONFIG_DIR', 'HOME', 'USERPROFILE'];
+      const before = names.map(n => process.env[n]);
+      let body;
+      try {
+        names.forEach(n => { delete process.env[n]; });
+        body = await statusWith('complete', { lessons: [lesson] });
+      } finally { names.forEach((n, i) => { if (before[i] !== undefined) { process.env[n] = before[i]; } }); }
+      expect(body).toMatchObject({ status: 'complete', lessons: [lesson] });
+      expect(body).not.toHaveProperty('notesFile');
+    });
+
+    test('control characters in a stored lesson do not reach the reader', async () => {
+      const body = await statusWith('complete', { lessons: [{ ...lesson, text: 'a\u001b[31mb\nc\u202ed' }] });
+      // eslint-disable-next-line no-control-regex
+      expect(body.lessons[0].text).not.toMatch(/[\u0000-\u001f\u202e]/);
+    });
+  });
+
   test('council- prefixed id resolves too', async () => {
     seedRun('running');
     const body = parse(await handlers.amicus_status({ taskId: 'council-abc123' }, tmp));

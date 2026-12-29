@@ -29,23 +29,16 @@ const { neutralCwd } = require('./neutral-cwd');
 // when this code lived in scripts/postinstall.js.
 const { isAmicusMcpConfig } = require('./mcp-self-identity');
 const { writeFileAtomic } = require('./atomic-write');
+const { installNotesPage } = require('./user-notes-move');
 
 // B13: this file now lives at src/utils/, two levels below the repo root
 // (scripts/ was only one level below) — both source paths need an extra '..'.
 const SKILL_SOURCE = path.join(__dirname, '..', '..', 'skills', 'sidecar', 'SKILL.md');
 const COUNCIL_SOURCE_DIR = path.join(__dirname, '..', '..', 'skills', 'second-opinion');
 
-/** Council files + per-file install semantics: SKILL/COUNCIL-DESIGN/SEAT-BRIEFS are
- * product code (overwrite on update, so upgrades keep them in sync with the package);
- * MODEL-NOTES is user data — its reviewer-reliability table evolves per-run, so it is
- * seeded once and never clobbered. */
-const COUNCIL_FILES = [
-  { file: 'SKILL.md', mode: 'overwrite' },
-  { file: 'COUNCIL-DESIGN.md', mode: 'overwrite' },
-  { file: 'SEAT-BRIEFS.md', mode: 'overwrite' },
-  { file: 'MANUAL-ORCHESTRATION.md', mode: 'overwrite' },
-  { file: 'MODEL-NOTES.md', mode: 'if-missing' },
-];
+/** Council files: all are product code, overwritten on every install. A MODEL-NOTES.md the
+ * user edited is first copied to the config folder (user-notes-move.js). */
+const COUNCIL_FILES = ['SKILL.md', 'COUNCIL-DESIGN.md', 'SEAT-BRIEFS.md', 'MANUAL-ORCHESTRATION.md', 'MODEL-NOTES.md'];
 
 function skillsRoot() {
   return path.join(os.homedir(), '.claude', 'skills');
@@ -136,11 +129,11 @@ function installCouncilSkill(sourceDir = COUNCIL_SOURCE_DIR) {
     return;
   }
   let failed = 0;
-  for (const { file, mode } of COUNCIL_FILES) {
+  for (const file of COUNCIL_FILES) {
+    const [from, to] = [path.join(sourceDir, file), path.join(destDir, file)];
     try {
-      const dest = path.join(destDir, file);
-      if (mode === 'if-missing' && fs.existsSync(dest)) { continue; }
-      fs.copyFileSync(path.join(sourceDir, file), dest);
+      // Named mutant "NOTESCOPY": always fs.copyFileSync; reddens tests/user-notes-move.test.js "an edited old file ends up in the config folder".
+      if (file === 'MODEL-NOTES.md') { installNotesPage(from, to); } else { fs.copyFileSync(from, to); }
     } catch (err) {
       failed++;
       console.error(`[amicus] Warning: Could not install council file ${file}: ${err.message}`);

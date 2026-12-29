@@ -421,7 +421,7 @@ Commands:
   aliases     Your model aliases — following / pinned (--review walks the proposals)
   council run --prompt-file <briefing.md> (--models a,b,c | --council <name>)   Headless council: reviews → cross-review → tally → chair → verdict
   council tally <input.json> [--json]   Tally council findings → tiers/street-cred
-  council stats [--json]                Reviewer-reliability from the ledger
+  council stats [--json]                Reviewer-reliability from the ledger; also lists task runs
   council report <verdict.json> [--wave <wave.json>] [--md|--html]   Disagreement+verdict report
   council validate <file> [--json]      Validate a Stage-1 findings block (exit 0/2/1)
   council verdict <tally.json> [--decisions <d.json>] [-o <out.json>]   Build + write verdict.json
@@ -613,7 +613,7 @@ Subcommands for 'council':
   tally <input.json>           Tally findings → tiers/street-cred (appends to ledger)
     --no-ledger                Compute the record without appending to the ledger
     --json                     Machine-readable output
-  stats                        Reviewer-reliability aggregates from the ledger
+  stats                        Reviewer-reliability aggregates from the ledger; also lists task runs
     --json                     Machine-readable output
   report <verdict.json>        Disagreement + verdict report
     --wave <wave.json>         Include per-leg run stats from a wave file

@@ -212,14 +212,6 @@ describe('docs/troubleshooting.md — legacy-path claims rewritten', () => {
   });
 });
 
-describe('skills/second-opinion/MODEL-NOTES.md — credentials bullet corrected', () => {
-  const notes = read('skills/second-opinion/MODEL-NOTES.md');
-
-  it('no longer claims a live ~/.config/sidecar/.env read', () => {
-    expect(notes).not.toMatch(/legacy `~\/\.config\/sidecar\/\.env` still\s*\n?\s*read/i);
-  });
-});
-
 describe('docs/architecture.md — idle-timeout legacy-env mentions rewritten', () => {
   const arch = read('docs/architecture.md');
 

@@ -189,6 +189,15 @@ function statusPayload(project, taskId) {
     const say = run.error.tree === true ? mcpTreeWording : (s) => s;
     payload.reason = say(`${run.error.code}: ${run.error.message}`) + (typeof run.error.hint === 'string' && run.error.hint ? ` → ${say(run.error.hint)}` : ''); // the CLI's own arrow (error-doc.js :: failJson)
   }
+  // Issue 380: the user's own notes, as this process finds them, and facts about the seats for them. run.json is a file in the tree, so only entries of the known shape pass.
+  // Named mutant "LESSONSWHILERUNNING": `true` for the status test; reddens tests/mcp-council-status.test.js "a running run: neither field".
+  // Named mutant "LESSONSUNCHECKED": `(run.lessons || [])` for the check; reddens the same file's "a list with nothing usable: the notes file only".
+  if (run.status !== 'running') {
+    const lessons = require('./council/run-lessons').checkedLessons(run.lessons);
+    if (lessons.length) { payload.lessons = lessons; }
+    // Named mutant "NOHOMETHROWS": drop the try; reddens the same file's "with no home folder set there is no notes file, and the rest of the status is there".
+    try { payload.notesFile = require('./utils/user-notes-path').userNotesPath(); } catch { /* no home folder set: there is no such file */ }
+  }
   return markLive(sanitizeRunText(payload));
 }
 

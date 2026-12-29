@@ -152,7 +152,7 @@ module.exports = {
         // `amicus init` — same "user-facing output, not logging" rationale as
         // the files above. Moved verbatim from scripts/postinstall.js (which
         // is exempted wholesale via the tests/scripts override below).
-        'src/utils/claude-register.js',
+        'src/utils/claude-register.js', 'src/utils/user-notes-move.js',
       ],
       rules: {
         'no-console': 'off'

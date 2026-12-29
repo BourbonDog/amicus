@@ -11,7 +11,7 @@ Upgrade `second-opinion` by porting the best mechanics of the **LLM Council** we
 pattern — peer cross-review, anonymized
 ranking, aggregate scoring, and a designated chairman — into the skill, while keeping its
 existing strengths (model recommendation, sidecar orchestration, tiered accept/deny,
-reviewed-copy output, and the MODEL-NOTES self-improvement loop).
+reviewed-copy output, and the model-notes self-improvement loop).
 
 This is the **"full port" (option C)**: cross-review + anonymization + aggregate scoring +
 non-Claude chairman + per-model inspectable artifacts.
@@ -51,11 +51,11 @@ non-Claude chairman + per-model inspectable artifacts.
 | Decision tiers | Claude's consensus/divergence read | ⭐ **Peer-validated** tiers (Disputed / Unchecked / Confirmed / Contested / Singleton) |
 | Scoring | none | ⭐ Reviewer **street-cred** + per-finding **peer-confidence** |
 | Artifacts | reviewed copy + report | + per-model raw reviews, cross-review matrix, chair verdict (run folder) |
-| MODEL-NOTES | per-model quirks | + **reviewer-reliability** rolling table feeding recommendations |
+| Model notes | per-model quirks | a shipped page of measured facts + the user's own notes; **reviewer reliability** comes from the ledger (§7) |
 | Transport (v3) | N parallel `start` calls + prose-scraping | ⭐ one `fanout --json` wave per stage; briefings via `--prompt-file`; JSON status/summary parsing |
 
-Preserved unchanged: intake/criteria intake, the MODEL-NOTES operating rules, reviewed-copy vs
-standalone-report logic, cost guardrail, and the Stage 6 approval-gated MODEL-NOTES update.
+Preserved unchanged: intake/criteria intake, reviewed-copy vs
+standalone-report logic, cost guardrail, and the Stage 6 approval-gated update of the notes.
 
 ## 4. The council flow
 
@@ -64,11 +64,11 @@ Run as ordered phases; track as todos. **Three sequential waves of model calls**
 
 ### Stage 0 — Intake & prep
 - Confirm **source material**, **the analysis**, **the criteria** (ask only for what's missing).
-- Prepare material for council models per MODEL-NOTES (extract clean text from links / large /
+- Prepare material for council models (extract clean text from links / large /
   marked-up sources to a small temp file; small text used as-is).
 - Pick the council: **non-Claude models, default 3 from different families** (enough voices for
-  a real cross-review + a tie-breaker). Recommend ranked-by-fit (consult MODEL-NOTES
-  reviewer-reliability), state cost, **disclose run shape up front** — "~2N+1 calls across 3
+  a real cross-review + a tie-breaker). Recommend ranked-by-fit (consult
+  `amicus council stats` and the model notes, §7), state cost, **disclose run shape up front** — "~2N+1 calls across 3
   waves, ~X min" — and **wait for confirmation**. Honor the cost guardrail.
 - **Scale-down is explicit:** 1 model = thorough single pass (skip Stage 2 & chair); 2 = cross-
   review works but ranking is thin; 3 = default deep council.
@@ -123,7 +123,7 @@ Run as ordered phases; track as todos. **Three sequential waves of model calls**
 ### Stage 6 — Capture lessons (compounding)
 - Reflect on failures/mitigations and briefing wording, as today.
 - **Ledger auto-appends** — `ledger.appendRun(record)` writes one row per (run × model × resolved executable) to `council-ledger.jsonl` automatically at finalize (shown in the run summary) — one row per model on an ordinary bench, and since v4.8 one row per executable when an alias's seats resolved differently. No manual reliability-table update needed.
-- **Qualitative MODEL-NOTES update (approval-gated):** draft per-model quirk/conformance notes; write the proposed diff to `_tmp-proposed-model-notes-update.md`; present its path in the approval prompt; do not write until approved.
+- **Update of the user's notes (approval-gated):** start from the `lessons` list in `run.json`; draft notes that each name the model ID, the date and the number of runs; write the proposed diff to `_tmp-proposed-model-notes-update.md`; present its path in the approval prompt; do not write until approved. Approved notes go only to the user's `model-notes.md`, never to the shipped page.
   The approval prompt carries the diff file's path; chat text alone is not sufficient (an approval
   dialog can hide the chat transcript). Keep it tight.
 
@@ -200,9 +200,14 @@ One tidy run folder: `output/<stem>-council/` (or `./second-opinion/<stem>-counc
 - `<stem>-reviewed.<ext>` — written **next to the original**, as today (editable sources only)
 - Temp extracts get a clearly-temporary name and are cleaned up at the end.
 
-## 7. MODEL-NOTES reviewer-reliability
+## 7. Model notes and reviewer reliability
 
-The append-only `council-ledger.jsonl` (consumed via `amicus council stats`) is the **authoritative source of quantitative reviewer-reliability data** — runs, avg peers-only street-cred, confirm-rate, fact-error rate, conformance distribution. `MODEL-NOTES.md` keeps only *qualitative* per-model quirks and structural-conformance notes (`clean` / `repaired` / `unstructured`); it may embed a snapshot generated from `amicus council stats --json` but is no longer hand-edited for numbers. Stage-6 reliability updates are written by the ledger auto-append; the MODEL-NOTES prose update remains approval-gated.
+The append-only `council-ledger.jsonl` (consumed via `amicus council stats`) is the **authoritative source of quantitative reviewer-reliability data** — runs, avg peers-only street-cred, confirm-rate, fact-error rate, conformance distribution. Two files hold what the ledger cannot:
+
+- `MODEL-NOTES.md`, next to `SKILL.md`: the shipped page. One page of measured facts about named model IDs. Every install replaces it.
+- `model-notes.md`, in the amicus config folder: the user's own notes. Stage 6 proposes additions, the user approves them, and Claude writes them there. Upgrades never change it.
+
+Reliability numbers are not copied into either file.
 
 ## 8. Gating, cost, degradation & failure handling
 
@@ -230,7 +235,7 @@ The append-only `council-ledger.jsonl` (consumed via `amicus council stats`) is 
 ## 9. Non-goals (YAGNI)
 - No web UI, API server, or persistent conversation store (LLM Council's app shell).
 - No code/backend for scoring or parsing — Claude does it inline. Deterministic arithmetic/formatting/schema helpers under `amicus council` (findings validation, tier tally, street-cred, ledger) are sanctioned; judgment, synthesis, anonymization, and de-anonymization remain Claude's inline work.
-- No automatic MODEL-NOTES writes — always approval-gated.
+- No lesson is written to the notes without the user's approval.
 - Claude is **not** a council member by default; it joins only via the opt-in toggle (§5.4),
   and even then it is judged-but-non-voting/non-chairing.
 
@@ -241,7 +246,7 @@ The append-only `council-ledger.jsonl` (consumed via `amicus council stats`) is 
 ## 11. Implementation surface
 - `SKILL.md` — the Stage 0–6 council flow on the v3 transport (WS-3: findings contract, tally assembly recipe, `amicus council tally/stats`, `verdict.json`, ledger auto-append). v3.1 adds the Stage-0 optional-elements menu, the Stage-1 critic/lens launch blocks, Stage 2.5, and the chair verdict-scale addendum.
 - `SEAT-BRIEFS.md` — v3.1 briefing boilerplate for the optional elements + the standard anti-sycophancy clause.
-- `MODEL-NOTES.md` — qualitative per-model quirks, structural-conformance notes, cost guardrail, Stage-2 briefing tips. Quantitative reliability data now generated by `amicus council stats` (ledger). Engine workarounds that F1/F2/F4 made obsolete were pruned at v3.
+- `MODEL-NOTES.md`: the shipped page, with measured facts about named models, replaced on every install. The user's own notes are `model-notes.md` in the amicus config folder. Quantitative reliability data is generated by `amicus council stats` (ledger). Engine workarounds that F1/F2/F4 made obsolete were pruned at v3.
 - `src/council/` — the deterministic helpers (`findings.js`, `tally.js`, `verdict.js`, `ledger.js`). No other files. **v3.1 required zero engine changes**: `runStats[].role` labels are free-form, the rebuttal round is a tally-input re-assembly, and `--no-ledger` already existed.
 
 ## 12. Optional council elements (v3.1)

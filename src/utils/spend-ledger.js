@@ -75,7 +75,7 @@ function appendSpend({ taskId, waveId, model, mode, usage,
   if (!usage) { return; }
   try {
     const dir = ctx.dir || getConfigDir();
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const row = {
       schemaVersion: SPEND_LEDGER_SCHEMA_VERSION,
       ts: new Date().toISOString(),

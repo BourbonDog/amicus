@@ -601,6 +601,16 @@ ordinary word from being masked, give the local provider a key that is not a wor
 
 ---
 
+## A Model Refuses to Work Under `--agent Plan`
+
+**Symptom:** an `amicus start` or `amicus fanout` leg with `--agent Plan` ends with a very short answer, such as "Plan mode active, cannot execute", instead of the review you asked for.
+
+**Cause:** some models read the read-only mode as an order not to do the task. Changing the wording of the prompt has not fixed it.
+
+**Fix:** put all the material in the prompt and run that model again with `--agent Build`. Build can change files and run commands without asking, so do this only when the prompt needs no files, and say in it that the model must not use tools. Otherwise use another model.
+
+---
+
 ## Fanout Exits 2 (Partial Wave)
 
 **Symptom:** `amicus fanout` exits with code 2.

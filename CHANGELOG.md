@@ -5,6 +5,43 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A finished council run lists facts about its seats worth remembering,** for example "cited 5 addresses, 5 of
+  them with no record that it opened them", or that a seat delivered no review. They are in `run.json` as `lessons`, and
+  `amicus_status` and `amicus_wait` return them. For every ended council run these also return `notesFile`, the path of
+  your own model notes, so that your agent can offer you a note. Only a run that reached its verdict has lessons, no model in the run is shown them, and reliability numbers do not change. See
+  [docs/council.md § amicus council run](./docs/council.md#amicus-council-run). (#380)
+- **`amicus council stats` shows task runs, under their own heading.** For each model: runs, seats that delivered,
+  retries, and web addresses cited with no record that the seat opened them. There is no peer ranking and nothing here counts toward
+  reliability. The MCP tool `amicus_council_stats` returns the same rows as `taskRuns`. The record is kept on your
+  machine, in `council-task-runs.jsonl` in the config folder. See
+  [docs/council.md § amicus council stats](./docs/council.md#amicus-council-stats). (#380)
+
+### Changed
+
+- **Upgrades now deliver new model notes, and your own notes move to the config folder.** An npm install or
+  upgrade, and `amicus init`, replace the council skill's `MODEL-NOTES.md`. If you had edited it, it is first copied to
+  `model-notes.md` in the amicus config folder (`~/.config/amicus` by default), or to `model-notes-2.md` (then `-3`, and so on) if that file already holds
+  something else. Upgrades never change those files. If the copy cannot be made, your file is left as it was. npm hides
+  install output by default, so look in the config folder rather than waiting for a message; `amicus init` does the
+  same step and shows its messages. **If you use only the plugin, nothing is copied:** before you update it, copy your
+  own notes from `skills/second-opinion/MODEL-NOTES.md` in the old plugin folder to `model-notes.md` in the config
+  folder. (#380)
+- **The shipped model notes are one page.** `MODEL-NOTES.md` now holds only what was measured about named models on
+  councils. The general rules, the older notes and the changelog are gone from it. (#380)
+- **The council skill reads both files and writes only yours.** Before a launch it reads the shipped page and your own
+  notes. A lesson you approve after a run goes to `model-notes.md` in the config folder, never to the shipped page. (#380)
+- **`docs/troubleshooting.md` has a new entry** for a model that refuses to work under `--agent Plan`. (#380)
+
+### Fixed
+
+- **A config folder that amicus creates is private to you.** Saving a key, the spend and council records and the record
+  of a failed engine install could create it with the system's default permissions. A folder you already have keeps its
+  permissions. On Windows nothing changes. (#380)
+- **`amicus council stats --json` and `amicus_council_stats` write invisible characters in names as JSON escapes,** as
+  the other JSON output does. The values are the same. (#380)
+
 ## [4.25.0] - 2026-12-29
 
 A page that a council seat cannot read now goes to an outside page reader, so the seat gets its text instead of an error.

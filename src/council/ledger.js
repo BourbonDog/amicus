@@ -240,7 +240,7 @@ function buildLedgerRows(record) {
 
 function appendRun(record, opts = {}) {
   const dir = opts.dir || getConfigDir();
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, LEDGER_FILE);
   // Idempotent per ROW, not per run: a re-tally must not double-weight rows already in the
   // ledger, but a retry after a torn append must still write the rows that never landed.
