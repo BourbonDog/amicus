@@ -357,10 +357,11 @@ the exit code nor the reliability numbers.
 
 "One of its answers" is the seat's list of findings or its ranking of the others: the record keeps the worse of
 the two. When another model wrote the ranking (a `--fallback` substitute), neither text appears. A second attempt is
-mentioned only after a failed first one by the same model. One that left no record of its own goes unmentioned, and so
-does one when two seats ran on the same model and their records cannot be told apart. An address has no record when
-`sources` marks it `search` or `none`. A seat that was given web search but no page tool cannot open a page, so an
-address it cites from a search always has no record.
+mentioned only after a failed first one by the same model. One that left no record of its own goes unmentioned. When
+the bench repeats a name, one also goes unmentioned if the last attempt of any seat with that name left no record, or if
+the record does not settle whose first attempt failed. An address has no record when `sources` marks it `search` or
+`none`. A seat that was given web search but no page tool cannot open a page, so an address it cites from a search
+always has no record.
 
 Once the run has ended, `amicus_status` and `amicus_wait` return the same `lessons`, when there are some. For every
 council run that has ended they also return `notesFile`: the path of your own model notes, `model-notes.md` in the amicus
@@ -2177,13 +2178,14 @@ heading `Task runs (what each seat did; no peer ranking, and not counted above)`
 |---|---|
 | `runs` | Distinct task runs. `lowN` is `true` under 3. |
 | `seats`, `delivered` | Seats the model filled, and how many delivered an answer (`delivered n/m` in the text table). |
-| `retried` | Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted. Nor is one when two seats ran on the same model and their records cannot be told apart. |
+| `retried` | Seats whose record is from a second attempt, after a failed first one by the same model. A second attempt that left no record of its own is not counted. When the bench repeats a name, one is also not counted if the last attempt of any seat with that name left no record, or if the record does not settle whose first attempt failed. |
 | `conformance` | Tally of `{clean, repaired, unstructured, none}`: the worse of the seat's answer and its ranking of the others. `none` when nothing was checked, or when another model wrote the ranking. |
 | `pagesOpened`, `cited`, `citedNotOpened` | Pages opened, addresses cited, and cited addresses with no record that the seat opened them. Summed over the seats that have web facts; `null` when none has. |
 
-A seat for which no model process started is listed under the name you gave it, so one model can have two rows. If the
-file cannot be read, the reliability numbers still show: `council stats` prints a `Notice:` and the JSON has
-`taskRunsError` in place of `taskRuns`.
+A seat whose model is not on record is listed under the name you gave it, and a model reached both directly and through
+OpenRouter is listed once for each, so one model can have more than one row. If the file cannot be read, the
+reliability numbers still show: `council stats` prints a `Notice:` and the JSON has `taskRunsError` in place of
+`taskRuns`.
 
 ---
 

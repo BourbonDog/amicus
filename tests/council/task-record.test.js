@@ -53,6 +53,11 @@ describe('the record', () => {
       conformance: { repaired: 1, none: 1 }, pagesOpened: 2, cited: 3, citedNotOpened: 1 }]);
   });
 
+  test('one model under two bench names is one row: rows are grouped by model, not by alias', () => {
+    add('r1', fact('v/m', { alias: 'm' }), fact('v/m', { alias: 'm-old' }));
+    expect(taskStats().map(r => [r.model, r.seats])).toEqual([['v/m', 2]]);
+  });
+
   test('twins in one run are one run and two seats; three runs are not low-N', () => {
     add('r1', fact('m', { seat: 'm#1' }), fact('m', { seat: 'm#2' }));
     expect(taskStats()[0]).toMatchObject({ runs: 1, seats: 2, lowN: true });
@@ -223,6 +228,17 @@ describe('a whole run', () => {
     expect(JSON.parse(fs.readFileSync(file(), 'utf-8').split('\n')[0])).toMatchObject({ runId: 'abc123', date: '2026-07-19' });
   });
 
+  test('a seat whose second attempt left nothing is under the model of its first, with its bench name beside it', async () => {
+    const votes = judgeOut(['Review A', 'Review B'], [{ id: 'A1', verdict: 'agree' }, { id: 'B1', verdict: 'agree' }]);
+    await run({ ...task(),
+      'abc123-s1': o => okWave(o.models.map(m => (m === 'gemini' ? { ...mkLeg(m, '', 'error'), model: 'v/gemini' } : mkLeg(m, review(m))))),
+      'abc123-s1r1': () => okWave([], 1, 'error'),
+      'abc123-s2': o => okWave(o.models.map(m => mkLeg(m, votes))) }, { intent: 'task' });
+    const [first] = fs.readFileSync(file(), 'utf-8').split('\n').map(l => l && JSON.parse(l));
+    expect(first).toEqual({ schemaVersion: 1, runId: 'abc123', date: '2026-07-19', model: 'v/gemini', alias: 'gemini', delivered: false, retried: false, conformance: 'none' });
+    expect(seatsOfRecord()).toEqual([['v/gemini', 1, 1, 0], ['gpt', 1, 1, 1], ['qwen', 1, 1, 1]]);
+  });
+
   test('a review run writes nothing here', async () => {
     await run(happyScript(), {});
     expect(fs.existsSync(path.join(dir, LEDGER_FILE))).toBe(true);
@@ -260,7 +276,7 @@ describe('a whole run', () => {
       const stderr = spy.mock.calls.map(c => c[0]).join('');
       expect([exitCode, doc.status]).toEqual([0, 'complete']);
       expect(stderr).toContain('Notice: council lessons not written: bad row\n');
-      expect(stderr).toContain('Notice: council task-run record not written: ');
+      expect(stderr).toContain('Notice: council task-run record not written: the facts about its seats could not be worked out\n');
       expect(fs.existsSync(file())).toBe(false);
     } finally { spy.mockRestore(); }
   });

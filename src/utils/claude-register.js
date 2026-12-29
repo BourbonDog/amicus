@@ -38,13 +38,7 @@ const COUNCIL_SOURCE_DIR = path.join(__dirname, '..', '..', 'skills', 'second-op
 
 /** Council files: all are product code, overwritten on every install. A MODEL-NOTES.md the
  * user edited is first copied to the config folder (user-notes-move.js). */
-const COUNCIL_FILES = [
-  { file: 'SKILL.md', mode: 'overwrite' },
-  { file: 'COUNCIL-DESIGN.md', mode: 'overwrite' },
-  { file: 'SEAT-BRIEFS.md', mode: 'overwrite' },
-  { file: 'MANUAL-ORCHESTRATION.md', mode: 'overwrite' },
-  { file: 'MODEL-NOTES.md', mode: 'overwrite' },
-];
+const COUNCIL_FILES = ['SKILL.md', 'COUNCIL-DESIGN.md', 'SEAT-BRIEFS.md', 'MANUAL-ORCHESTRATION.md', 'MODEL-NOTES.md'];
 
 function skillsRoot() {
   return path.join(os.homedir(), '.claude', 'skills');
@@ -135,11 +129,11 @@ function installCouncilSkill(sourceDir = COUNCIL_SOURCE_DIR) {
     return;
   }
   let failed = 0;
-  for (const { file } of COUNCIL_FILES) {
+  for (const file of COUNCIL_FILES) {
+    const [from, to] = [path.join(sourceDir, file), path.join(destDir, file)];
     try {
       // Named mutant "NOTESCOPY": always fs.copyFileSync; reddens tests/user-notes-move.test.js "an edited old file ends up in the config folder".
-      const copy = file === 'MODEL-NOTES.md' ? installNotesPage : fs.copyFileSync;
-      copy(path.join(sourceDir, file), path.join(destDir, file));
+      if (file === 'MODEL-NOTES.md') { installNotesPage(from, to); } else { fs.copyFileSync(from, to); }
     } catch (err) {
       failed++;
       console.error(`[amicus] Warning: Could not install council file ${file}: ${err.message}`);

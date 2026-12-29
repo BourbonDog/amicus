@@ -110,7 +110,7 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   // Named mutant "LESSONSEMPTY": drop the length test; reddens tests/council/run-lessons.test.js "a clean run has no lessons key, and its status names only the notes file".
   // Named mutant "SEATSUNWIRED": drop `seats: o.seats`; reddens the same file's "twins, the first one dead after two attempts: its loss and its twin's pages each name the right seat".
   // Named mutant "LESSONSFAILTHERUN": drop the try; reddens the same file's "lessons that cannot be written print a Notice and change nothing else".
-  let facts; // left undefined when they cannot be worked out: the task-run record below then says that it was not written
+  let facts; // left undefined when they cannot be worked out
   try {
     facts = seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats });
     const lessons = lessonsOf(facts, { intent: o.intent });
@@ -121,8 +121,11 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   // Named mutant "FAILSTHERUN": drop the try; reddens tests/council/task-record.test.js "a record that cannot be written prints a Notice and does not fail the run".
   if (o.intent === 'task') {
     // Issue 380: a task run keeps facts about its seats, in a file of its own (never the reliability ledger).
-    try { appendTaskRows({ runId: record.meta.runId, date: record.meta.date, facts }); }
-    catch (e) { process.stderr.write(`Notice: council task-run record not written: ${e.message}\n`); }
+    // Named mutant "RAWMAPERROR": drop the next line's test; reddens tests/council/task-record.test.js "facts that cannot be worked out print a Notice for the lessons and one for the record, and do not fail the run".
+    try {
+      if (!facts) { throw new Error('the facts about its seats could not be worked out'); }
+      appendTaskRows({ runId: record.meta.runId, date: record.meta.date, facts });
+    } catch (e) { process.stderr.write(`Notice: council task-run record not written: ${e.message}\n`); }
   }
   runState.updateStage(o.runDir, 'verdict', { status: 'complete', completedAt: now() });
   emitStageStarted(o.runDir, o.runId, 'verdict', null, o.follow);

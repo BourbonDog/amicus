@@ -62,7 +62,7 @@ describe('seatFactsOf', () => {
   test('a plain, a critic and a lens seat count; judge, debate, repair, chair and file-review rows do not', () => {
     const others = ['judge', 'rebuttal', 'revote', 'repair', 'relaunch', 'chair', 'claude'].map(role => row('x', { role }));
     const facts = seatFactsOf({ runStats: [row('a'), row('b', { role: 'critic' }), row('c', { role: 'lens:security' }), ...others] });
-    expect(facts).toEqual(['a', 'b', 'c'].map(model => ({ model, delivered: true, retried: false, conformance: 'clean' })));
+    expect(facts).toEqual(['a', 'b', 'c'].map(model => ({ model, alias: model, delivered: true, retried: false, conformance: 'clean' })));
   });
 
   test('a seat that answered only in its reasoning channel delivered nothing', () => {
@@ -74,7 +74,28 @@ describe('seatFactsOf', () => {
     const sources = [web('a', { searches: { ok: 2, failed: 1, limited: 1 }, pages, cited: cites('opened', 'failed', 'elsewhere', 'search', 'none') })];
     const [a, b] = seatFactsOf({ runStats: [row('a'), row('b')], sources });
     expect(a).toMatchObject({ searches: { ok: 2, failed: 1, limited: 1 }, pagesOpened: 1, cited: 5, citedNotOpened: 2 });
-    expect(Object.keys(b)).toEqual(['model', 'delivered', 'retried', 'conformance']);
+    expect(Object.keys(b)).toEqual(['model', 'alias', 'delivered', 'retried', 'conformance']);
+  });
+
+  describe('model: the one that ran, else the one its failed first attempt names, else the name on the bench', () => {
+    const failed = (resolvedModel, waveId) => ({ ...superseded('a', waveId), resolvedModel });
+    const twins = [lost('a', { seat: 'a#1' }), lost('a', { seat: 'a#2' }), failed('v/a')];
+    test.each([
+      ['the second attempt left no leg', [lost('a'), failed('v/a')], ['a'], ['v/a']],
+      ['the row names its own model', [row('a', { resolvedModel: 'v/b' }), failed('v/a')], ['a'], ['v/b']],
+      ['no first attempt on record', [lost('a')], ['a'], ['a']],
+      ['first attempts on two models', [lost('a'), failed('v/a'), failed('v/b')], ['a'], ['a']],
+      ['a first attempt whose model is not on record', [lost('a'), failed('v/a'), superseded('a')], ['a'], ['a']],
+      ['the failed attempt was in the debate', [lost('a'), failed('v/a', 'r-d1')], ['a'], ['a']],
+      ['the failed attempt was another seat\'s', [lost('a'), { ...superseded('b'), resolvedModel: 'v/b' }], ['a', 'b'], ['a']],
+      ['twins keep the bench name', twins, ['a', 'a'], ['a', 'a']],
+      ['twins, with no seat table', twins, undefined, ['a', 'a']],
+      ['twins, only one of them with a row', [lost('a'), failed('v/a')], ['a', 'a'], ['a']],
+    ])('%s', (_name, runStats, names, expected) => {
+      const facts = seatFactsOf({ runStats, seats: names && buildSeats(names) });
+      expect(facts.map(f => f.model)).toEqual(expected);
+      expect(facts.map(f => f.alias)).toEqual(expected.map(() => 'a'));
+    });
   });
 
   test.each(['r-d1', 'r-rv'])('a debate answer that was asked for again (%s) is not a second attempt at the review', (waveId) => {
@@ -118,6 +139,7 @@ describe('seatFactsOf', () => {
       ['A then A, SUB then A: which is which is not on record', [twin(1, 'A'), twin(2, 'A'), failed('A'), failed('SUB')], [false, false]],
       ['one first attempt left no leg', [twin(1, 'A'), twin(2, 'A'), failed('A')], [false, false]],
       ['lenses: the second launch died before any leg', [twin(1, 'A', 'r-l1r1'), twin(2, 'A', 'r-l2r1'), failed('A', 'r-l1')], [true, false]],
+      ['one first attempt left no leg, and so did the other seat\'s second', [twin(1, 'A'), twin(2, undefined, null), failed('A')], [false, false]],
       ['one retried for its length, one for an error', [twin(1, 'A', 'r-s1o1'), twin(2, 'A'), failed('A'), failed('A')], [true, true]],
     ])('twins, %s', (_name, runStats, expected) => {
       expect(seatFactsOf({ runStats }).map(f => f.retried)).toEqual(expected);
@@ -257,6 +279,19 @@ describe('a whole run', () => {
       { model: 'gemini', seat: 'gemini#1', kind: 'seat-lost', text: 'delivered no review, even after a second attempt' },
       ...ofUnopened({ model: 'gemini', seat: 'gemini#2' }),
     ]);
+  });
+
+  // The model of gemini's first attempt is on record; its second attempt leaves no leg at all.
+  test.each([
+    ['one seat: the lesson names the model', ['gemini', 'gpt', 'qwen'], { model: 'v/gemini' }],
+    ['twins: the lesson keeps the bench name', ['gemini', 'gemini', 'qwen'], { model: 'gemini', seat: 'gemini#1' }],
+  ])('a lost seat whose second attempt left nothing, %s', async (_name, models, who) => {
+    const votes = judgeOut(['Review A', 'Review B'], [{ id: 'A1', verdict: 'agree' }, { id: 'B1', verdict: 'agree' }]);
+    const { doc } = await run({ ...happy,
+      'abc123-s1': o => okWave(o.models.map((m, i) => (i === 0 ? { ...mkLeg(m, '', 'error'), model: 'v/gemini' } : mkLeg(m, review(m))))),
+      'abc123-s1r1': () => okWave([], 1, 'error'),
+      'abc123-s2': o => okWave(o.models.map(m => mkLeg(m, votes))) }, { models });
+    expect(doc.lessons).toEqual([{ ...who, kind: 'seat-lost', text: 'delivered no review' }]);
   });
 
   test('a task run says "answer"', async () => {

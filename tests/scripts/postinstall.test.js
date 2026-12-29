@@ -9,14 +9,18 @@ describe('postinstall skill installation', () => {
   let homeDir;
   let homeSpy;
   let logSpy;
+  let savedConfigDir;
 
   beforeEach(() => {
     homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-postinstall-'));
+    savedConfigDir = process.env.AMICUS_CONFIG_DIR;
+    process.env.AMICUS_CONFIG_DIR = path.join(homeDir, 'config');
     homeSpy = jest.spyOn(os, 'homedir').mockReturnValue(homeDir);
     logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
   });
 
   afterEach(() => {
+    if (savedConfigDir === undefined) { delete process.env.AMICUS_CONFIG_DIR; } else { process.env.AMICUS_CONFIG_DIR = savedConfigDir; }
     homeSpy.mockRestore();
     logSpy.mockRestore();
     fs.rmSync(homeDir, { recursive: true, force: true });
@@ -31,44 +35,30 @@ describe('postinstall skill installation', () => {
     expect(fs.readFileSync(dest, 'utf-8')).toContain('name: sidecar');
   });
 
-  test('COUNCIL_FILES declares overwrite semantics per file', () => {
-    expect(COUNCIL_FILES).toEqual([
-      { file: 'SKILL.md', mode: 'overwrite' },
-      { file: 'COUNCIL-DESIGN.md', mode: 'overwrite' },
-      { file: 'SEAT-BRIEFS.md', mode: 'overwrite' },
-      { file: 'MANUAL-ORCHESTRATION.md', mode: 'overwrite' },
-      { file: 'MODEL-NOTES.md', mode: 'overwrite' },
-    ]);
+  test('COUNCIL_FILES lists the files of the council skill', () => {
+    expect(COUNCIL_FILES).toEqual(['SKILL.md', 'COUNCIL-DESIGN.md', 'SEAT-BRIEFS.md', 'MANUAL-ORCHESTRATION.md', 'MODEL-NOTES.md']);
   });
 
   test('fresh install copies all council files', () => {
     installCouncilSkill();
-    for (const { file } of COUNCIL_FILES) {
+    for (const file of COUNCIL_FILES) {
       expect(fs.existsSync(path.join(councilDest(), file))).toBe(true);
     }
   });
 
   test('MODEL-NOTES.md edited by the user is moved, never lost', () => {
-    const savedConfigDir = process.env.AMICUS_CONFIG_DIR;
-    process.env.AMICUS_CONFIG_DIR = path.join(homeDir, 'config');
-    try {
-      fs.mkdirSync(councilDest(), { recursive: true });
-      fs.writeFileSync(path.join(councilDest(), 'MODEL-NOTES.md'), 'USER LEARNED DATA');
-      installCouncilSkill();
-      expect(fs.readFileSync(path.join(homeDir, 'config', 'model-notes.md'), 'utf-8')).toBe('USER LEARNED DATA');
-      expect(fs.readFileSync(path.join(councilDest(), 'MODEL-NOTES.md'), 'utf-8')).not.toBe('USER LEARNED DATA');
-    } finally {
-      if (savedConfigDir === undefined) { delete process.env.AMICUS_CONFIG_DIR; } else { process.env.AMICUS_CONFIG_DIR = savedConfigDir; }
-    }
+    fs.mkdirSync(councilDest(), { recursive: true });
+    fs.writeFileSync(path.join(councilDest(), 'MODEL-NOTES.md'), 'USER LEARNED DATA');
+    installCouncilSkill();
+    expect(fs.readFileSync(path.join(homeDir, 'config', 'model-notes.md'), 'utf-8')).toBe('USER LEARNED DATA');
   });
 
-  test('SKILL.md and COUNCIL-DESIGN.md ARE overwritten on update', () => {
+  test.each(COUNCIL_FILES)('%s is overwritten on update', (file) => {
     fs.mkdirSync(councilDest(), { recursive: true });
-    fs.writeFileSync(path.join(councilDest(), 'SKILL.md'), 'stale');
-    fs.writeFileSync(path.join(councilDest(), 'COUNCIL-DESIGN.md'), 'stale');
+    fs.writeFileSync(path.join(councilDest(), file), 'stale');
     installCouncilSkill();
-    expect(fs.readFileSync(path.join(councilDest(), 'SKILL.md'), 'utf-8')).not.toBe('stale');
-    expect(fs.readFileSync(path.join(councilDest(), 'COUNCIL-DESIGN.md'), 'utf-8')).not.toBe('stale');
+    const shipped = path.join(__dirname, '..', '..', 'skills', 'second-opinion', file);
+    expect(fs.readFileSync(path.join(councilDest(), file), 'utf-8')).toBe(fs.readFileSync(shipped, 'utf-8'));
   });
 
   test('a missing source file warns but never throws (warn-don\'t-fail)', () => {

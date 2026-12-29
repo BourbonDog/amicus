@@ -128,6 +128,12 @@ describe('amicus_status on council runIds (pointer resolution)', () => {
       expect(body.notesFile).toBe(require('../src/utils/user-notes-path').userNotesPath());
     });
 
+    test('amicus_wait returns the same two fields for an ended run', async () => {
+      seedRun('complete', { lessons: [lesson] });
+      const body = parse(await handlers.amicus_wait({ taskId: 'abc123', timeoutMs: 1000 }, tmp));
+      expect(body).toMatchObject({ status: 'complete', timedOut: false, lessons: [lesson], notesFile: require('../src/utils/user-notes-path').userNotesPath() });
+    });
+
     test.each([
       ['a run.json from an older release', 'complete', {}],
       ['a list with nothing usable', 'complete', { lessons: [{ ...lesson, kind: 'other' }, { ...lesson, text: 5 }] }],

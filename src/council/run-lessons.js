@@ -10,6 +10,7 @@ const { sanitizeSources } = require('../utils/sources-record');
 
 // A retry of one of Stage 1's own waves, as run-retry-group.js :: groupStage1Losses names it: the wave's id and two more characters.
 const RETRY_WAVE = /-(?:s1|c1|l\d+)[ro]1$/;
+const FIRST_WAVE = /-(?:s1|c1|l\d+)$/;
 const KINDS = ['seat-lost', 'seat-retried', 'answer-repaired', 'answer-unreadable', 'searches-refused', 'pages-not-opened'];
 
 const objects = list => (Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object' && !Array.isArray(x));
@@ -28,9 +29,11 @@ function webFactsOf({ searches, pages, cited }) {
 
 /**
  * One entry per bench seat, in bench order. Malformed input gives fewer entries or fields, never an exception.
- * Limits of `retried`: false for a second attempt that left no leg, and when the records of two seats on one model cannot be told apart.
+ * `alias` is the name on the bench. `model` is the one that ran, or the name on the bench when that is not on record.
+ * Limits of `retried`: false for a second attempt that left no leg and, for a name the bench repeats, when any seat of that name
+ * has no leg of its own or the record does not settle whose first attempt failed.
  * @param {{runStats?: object[], sources?: Array<?object>, seats?: object[]}} input a tally record's rows, seat-sources.js's rows, seats.js's table
- * @returns {Array<{model: string, seat?: string, delivered: boolean, retried: boolean, conformance: string,
+ * @returns {Array<{model: string, alias: string, seat?: string, delivered: boolean, retried: boolean, conformance: string,
  *   searches?: {ok: number, failed: number, limited?: number}, pagesOpened?: number, cited?: number, citedNotOpened?: number}>}
  */
 function seatFactsOf(input) {
@@ -54,16 +57,31 @@ function seatFactsOf(input) {
     const alone = delivered(r) && bench.filter(b => delivered(b) && nameOf(b) === nameOf(r)).length === 1;
     return alone ? web.find(w => w.seat === nameOf(r)) : null;
   };
+  // A row without a leg names no model, but the seat's own failed first attempt may. Failed attempts name no seat, so only for a name that is
+  // on the bench once. In tests/council/run-lessons.test.js, under "model: the one that ran, else ...":
+  // Named mutant "LOSTUNNAMED": `[]` for `failed`; reddens "the second attempt left no leg".
+  // Named mutant "TWINSNAMED": `true` for `once`; reddens "twins keep the bench name".
+  // Named mutant "ROWSONLY": count in `bench` alone; reddens "twins, only one of them with a row".
+  // Named mutant "TABLEONLY": count in `table` alone; reddens "twins, with no seat table".
+  // Named mutant "FIRSTFAILURENAMES": drop the `every` test; reddens "first attempts on two models".
+  // Named mutant "DEBATENAMES": drop the FIRST_WAVE test; reddens "the failed attempt was in the debate".
+  const modelOf = (r) => {
+    if (isText(r.resolvedModel)) { return r.resolvedModel; }
+    const once = [bench.map(b => b.model), table.map(s => s.alias)].every(names => names.filter(n => String(n).trim() === r.model.trim()).length <= 1);
+    const failed = rows.filter(s => s.role === 'superseded' && s.model === r.model && FIRST_WAVE.test(s.waveId)).map(s => s.resolvedModel);
+    return once && isText(failed[0]) && failed.every(m => m === failed[0]) ? failed[0] : r.model;
+  };
   // The row is from a second attempt, and this model's own first one failed. Failed first attempts name no seat, so there must be one
   // for every seat of that name the wave's retry served, all by this model. In tests/council/run-lessons.test.js:
   // Named mutant "ONEFAILUREFORALL": drop the length test; reddens "twins, one first attempt left no leg".
   // Named mutant "OTHERMODELFAILED": drop the `every` test; reddens "the first attempt was another model's".
   // Named mutant "DEBATESUPERSEDED": drop `s.waveId === first`; reddens "a debate answer that was asked for again (r-d1) is not a second attempt at the review".
   // Named mutant "ONEWAVEFORALL": drop the `first` test of `again`; reddens "twins, lenses: the second launch died before any leg".
-  // Named mutant "ANYWAVEID": drop `isText(r.waveId) &&`; reddens "a wave id of ["r-s1r1"] is no retry".
-  const isRetry = r => isText(r.waveId) && RETRY_WAVE.test(r.waveId);
+  // Named mutant "NOLEGTWIN": test only the row itself for a wave id; reddens "twins, one first attempt left no leg, and so did the other seat's second".
+  // Named mutant "ANYWAVEID": drop the wave id test; reddens "a wave id of ["r-s1r1"] is no retry".
+  const isRetry = r => RETRY_WAVE.test(r.waveId);
   const retried = (r) => {
-    if (!isRetry(r)) { return false; }
+    if (bench.some(b => b.model === r.model && !isText(b.waveId)) || !isRetry(r)) { return false; }
     const first = r.waveId.slice(0, -2);
     const failed = rows.filter(s => s.role === 'superseded' && s.model === r.model && s.waveId === first);
     const again = bench.filter(b => b.model === r.model && isRetry(b) && b.waveId.slice(0, -2) === first);
@@ -76,7 +94,7 @@ function seatFactsOf(input) {
   return [...bench].sort((a, b) => placeOf(a) - placeOf(b)).map((r) => {
     const own = webOf(r);
     return {
-      model: isText(r.resolvedModel) ? r.resolvedModel : r.model, ...(isText(r.seat) && { seat: r.seat }),
+      model: modelOf(r), alias: r.model, ...(isText(r.seat) && { seat: r.seat }),
       delivered: delivered(r), retried: retried(r), conformance: isText(r.conformance) && !mixed(r) ? r.conformance : 'none', ...(own && webFactsOf(own)),
     };
   });
