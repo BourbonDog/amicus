@@ -195,7 +195,7 @@ describe('what is read is checked', () => {
     const lines = (await stats(false)).split('\n');
     expect(lines.at(-2)).toMatch(/^badname|^bad name/);
     expect(lines.at(-2).length).toBeLessThan(160);
-    expect(lines.join('\n')).not.toMatch(/[\u001b\u202e]/);
+    for (const c of ['\u001b', '\u202e']) { expect(lines.join('\n')).not.toContain(c); }
   });
 });
 
