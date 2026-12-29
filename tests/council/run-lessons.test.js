@@ -257,6 +257,7 @@ describe('a whole run', () => {
 
   // Named mutant "PAGETOOLUNWIRED": drop `pageTool` from run-finish.js's call.
   // Named mutant "AGENTNOPAGES": drop its second half, the opened page. Named mutant "AGENTPAGES": `Boolean(o.agent)` for that half.
+  // Named mutant "NULLROW": drop its `s &&`; reddens the "opened one" row, where the first seat's record is malformed.
   test.each([
     ['web search alone: only the refused search is a lesson', { tools: ['websearch'] }, ['searches-refused'], ''],
     // Named mutant "REQUESTEDTOOLS": `o.tools` for `o.seatTools` in run-finish.js; reddens the next row.
@@ -265,7 +266,7 @@ describe('a whole run', () => {
     ['--agent, and another seat opened one', { tools: undefined, agent: 'Build', intent: 'task' }, ['searches-refused', 'pages-not-opened'], 'opened'],
     ['--agent, and another seat\'s page failed', { tools: undefined, agent: 'Build', intent: 'task' }, ['searches-refused'], 'failed'],
   ])('%s', async (_name, over, kinds, status) => {
-    const other = m => ({ ...mkLeg(m, review(m)), ...(status && m === 'qwen' && { sources: { searches: { ok: 0, failed: 0 }, pages: [{ url: 'https://site.org/9', status }], cited: [] } }) });
+    const other = m => ({ ...mkLeg(m, review(m)), ...(status && m === 'gemini' && { sources: {} }), ...(status && m === 'qwen' && { sources: { searches: { ok: 0, failed: 0 }, pages: [{ url: 'https://site.org/9', status }], cited: [] } }) });
     const { doc } = await run({ ...happy, 'abc123-s1': o => okWave(o.models.map(m => (m === 'gpt' ? unopened(m) : other(m)))),
       ...(over.intent && { 'abc123-ch1': () => okWave([mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged')]) }) }, over);
     expect(doc.lessons.map(l => l.kind)).toEqual(kinds);

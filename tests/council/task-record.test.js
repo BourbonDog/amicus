@@ -206,19 +206,26 @@ describe('what is read is checked', () => {
   });
 
   test('a model name cannot break the review table either', async () => {
-    const row = { runId: 'r0', model: 'bad\u001b[31m\u202e\nname', streetCredPeersOnly: 1, confirmRate: 1, factErrorRate: 0, conformance: 'clean' };
+    const row = { runId: 'r0', model: 'bad\u001b[31m\u202e\u200b\u{E0041}\nname', streetCredPeersOnly: 1, confirmRate: 1, factErrorRate: 0, conformance: 'clean' };
     fs.writeFileSync(path.join(dir, LEDGER_FILE), JSON.stringify(row) + '\n');
     const text = await stats(false);
     expect(text.split('\n')).toHaveLength(3);
-    for (const c of ['\u001b', '\u202e']) { expect(text).not.toContain(c); }
+    for (const c of ['\u001b', '\u202e', '\u200b', '\u{E0041}']) { expect(text).not.toContain(c); }
+  });
+
+  test('two long names that differ at the end stay two names in the review table', async () => {
+    const names = ['a', 'b'].map(end => 'v/' + 'x'.repeat(110) + end);
+    fs.writeFileSync(path.join(dir, LEDGER_FILE), names.map(model => JSON.stringify({ runId: 'r0', model, streetCredPeersOnly: 1, confirmRate: 1, factErrorRate: 0, conformance: 'clean' }) + '\n').join(''));
+    const text = await stats(false);
+    for (const n of names) { expect(text).toContain(n + ' '); }
   });
 
   test('a model name cannot break the table', async () => {
-    add('r1', fact('bad\u001b[31m\u202e\nname' + 'x'.repeat(300)));
+    add('r1', fact('bad\u001b[31m\u202e\u200b\u{E0041}\nname' + 'x'.repeat(300)));
     const lines = (await stats(false)).split('\n');
     expect(lines.at(-2)).toMatch(/^badname|^bad name/);
     expect(lines.at(-2).length).toBeLessThan(160);
-    for (const c of ['\u001b', '\u202e']) { expect(lines.join('\n')).not.toContain(c); }
+    for (const c of ['\u001b', '\u202e', '\u200b', '\u{E0041}']) { expect(lines.join('\n')).not.toContain(c); }
   });
 });
 

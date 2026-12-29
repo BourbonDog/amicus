@@ -57,7 +57,7 @@
               "unstructured": { "type": "integer", "minimum": 0 }, "none": { "type": "integer", "minimum": 0 }
             }
           },
-          "pagesOpened": { "type": ["integer", "null"], "minimum": 0, "description": "Summed over the seats that have web facts; null when none has." },
+          "pagesOpened": { "type": ["integer", "null"], "minimum": 0, "description": "Summed over the seats that had a tool to open pages (under --agent: in runs where a seat opened one); null when none had." },
           "cited": { "type": ["integer", "null"], "minimum": 0 },
           "citedNotOpened": { "type": ["integer", "null"], "minimum": 0 }
         }

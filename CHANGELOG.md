@@ -47,7 +47,7 @@ the upgrade:** your text is in `model-notes.md` there. If you use only the plugi
 - **A config folder that amicus creates is private to you.** Saving a key, the spend and council records and the record
   of a failed engine install could create it with the system's default permissions. A folder you already have keeps its
   permissions; `chmod 700 ~/.config/amicus` makes it private. On Windows nothing changes. (#380)
-- **`amicus council stats` no longer prints invisible or control characters in a model name.** The tables leave them out;
+- **`amicus council stats` no longer prints control characters or hidden text in a model name.** The tables leave them out;
   `--json` and `amicus_council_stats` write them as JSON escapes, so the values are the same. (#380)
 
 ### Known limits of this release
