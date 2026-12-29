@@ -1,6 +1,6 @@
 /**
  * Keeps the site's privacy page and PRIVACY.md in step: same effective date,
- * and the Web search and Engine preparation sections, the local-model paragraph and the engine session data bullet say the same thing in both.
+ * and the Web search, Page reader and Engine preparation sections, the short version's two bullets on the web, the local-model paragraph and the engine session data bullet say the same thing in both.
  */
 const fs = require('fs');
 const path = require('path');
@@ -18,7 +18,7 @@ describe('privacy policy pages', () => {
     expect(mdDate).not.toBeNull();
     expect(siteDate).not.toBeNull();
     expect(siteDate[1].trim()).toBe(mdDate[1].trim());
-    expect(mdDate[1].trim()).toBe('December 28, 2026');
+    expect(mdDate[1].trim()).toBe('December 29, 2026');
   });
 
   test("the engine's session data bullet is PRIVACY.md's", () => {
@@ -44,12 +44,19 @@ describe('privacy policy pages', () => {
   const siteWords = (s) => collapse(s.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
   const mdWords = (s) => collapse(s.replace(/<https?:\/\/([^>]+)>/g, '$1').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/^- /gm, '').replace(/\*\*/g, '').replace(/`/g, ''));
 
-  test("the Web search section's text is PRIVACY.md's", () => {
-    const siteSection = /<h2>Web search<\/h2>([\s\S]*?)<h2>/.exec(html);
-    const mdSection = /^## Web search\n([\s\S]*?)^## /m.exec(md);
+  test.each([['Web search'], ['Page reader']])("the %s section's text is PRIVACY.md's", (name) => {
+    const siteSection = new RegExp(`<h2>${name}</h2>([\\s\\S]*?)<h2>`).exec(html);
+    const mdSection = new RegExp(`^## ${name}\\n([\\s\\S]*?)^## `, 'm').exec(md);
     expect(siteSection).not.toBeNull();
     expect(mdSection).not.toBeNull();
     expect(siteWords(siteSection[1])).toBe(mdWords(mdSection[1]));
+  });
+
+  test.each([['Council task runs with a hosted model'], ['When a web page a council seat opens']])("the short version's bullet '%s ...' is PRIVACY.md's", (start) => {
+    const site = [...html.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => siteWords(m[1])).filter((t) => t.startsWith(start));
+    const own = [...md.matchAll(/^- ([\s\S]*?)(?=\n- |\n\n)/gm)].map((m) => mdWords(m[1])).filter((t) => t.startsWith(start));
+    expect(site).toHaveLength(1);
+    expect(site).toEqual(own);
   });
 
   test("the paragraph on local models is PRIVACY.md's", () => {

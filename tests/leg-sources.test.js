@@ -258,12 +258,12 @@ describe('summarizeSources', () => {
     const parts = [page('https://a.org/x', ''), page('https://a.org/x', FULL)];
     expect(summarizeSources({ toolCalls: calls(...parts), text: '' }).pages[0].chars).toBe(5200);
   });
-  test('opened by itself and through a page reader, in either order: the reader is named, whichever text is longer', () => {
+  test('opened by itself and through a page reader, in either order: the reader is named, and the fuller text counts', () => {
     const own = page('https://a.org/x', FULL);
     const read = page('https://a.org/x', 'Read');
     read.state = { ...read.state, metadata: { ...read.state.metadata, readBy: 'parallel' } };
     for (const parts of [[own, read], [read, own], [notFound('https://a.org/x'), read, own, notFound('https://a.org/x')]]) {
-      expect(summarizeSources({ toolCalls: calls(...parts), text: '' }).pages).toEqual([expect.objectContaining({ status: 'opened', chars: 4, by: 'parallel' })]);
+      expect(summarizeSources({ toolCalls: calls(...parts), text: '' }).pages).toEqual([{ url: 'https://a.org/x', status: 'opened', chars: 5200, type: 'text/html', by: 'parallel' }]);
     }
   });
   test('a redirect: A opened, B cited is none; elsewhere when A shows B', () => {

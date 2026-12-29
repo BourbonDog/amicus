@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date: December 28, 2026**
+**Effective date: December 29, 2026**
 
 Amicus is an open-source, local-first developer tool — a CLI, an MCP server, and
 a Claude Code plugin — that runs on your own machine. Its Council Review GitHub
@@ -25,8 +25,9 @@ policy explains what happens to your data when you use it.
   Search queries, which can quote your briefing or files a seat read, go to it. To turn it off, set
   `"webSearch": "off"` in `~/.config/amicus/config.json` (see "Web search" below).
 - When a web page a council seat opens fails, is nearly empty or is a PDF, the page's address goes to
-  **Parallel** or **Firecrawl**, which return its text. By default this is on wherever web search is. To
-  turn it off, set `"pageReader": "off"` in the same file (see "Page reader" below).
+  **Parallel** or **Firecrawl**, which return its text. Both have a free tier that needs no account. By default
+  this is on wherever web search is. To turn it off, set `"pageReader": "off"` in the same file (see "Page reader"
+  below).
 
 ## Who operates Amicus
 
@@ -214,7 +215,8 @@ pass `--tools websearch`; its seats still have `webfetch`. With at least one hos
 searches by default, and its local seats can search too.
 
 - **To whom:** [Parallel](https://parallel.ai) (`search.parallel.ai`) by default, or
-  [Exa](https://exa.ai) (`mcp.exa.ai`) if you choose it. You need no key or account for either.
+  [Exa](https://exa.ai) (`mcp.exa.ai`) if you choose it. You need no key or account for either. Without a key,
+  Parallel searches use its free tier.
 - **With your own Parallel key** (optional): the key goes to Parallel with each search, so your searches
   are tied to your Parallel account. It goes to nobody else. When amicus tests the key, as it does when
   you save it, it sends Parallel one request with the key and amicus's name and version, and no search.
@@ -259,8 +261,13 @@ gives that to the seat.
   to anyone. Neither is a short file of another type, or a page that asks for a sign-in (HTTP 401 or 407).
 - **To whom:** [Parallel](https://parallel.ai) (`search.parallel.ai`) and
   [Firecrawl](https://www.firecrawl.dev) (`mcp.firecrawl.dev`). For a web page Parallel is asked first, for a
-  PDF Firecrawl. The other one is asked only when the first gives no usable text. You need no key or
-  account for either.
+  PDF Firecrawl. The other one is asked only when the first gives no usable text or, for a nearly empty page,
+  no more text than the page itself had. You need no key or account for either.
+- **Free use:** each service has a free tier that needs no account, and amicus uses it when you have no key
+  for that service. Nothing is billed for it. Each service sets the limits of its free tier and can change
+  them; past them it refuses more pages for a while. With an account, each also gives some free use every
+  month, and what comes after that depends on your plan there. Their prices: Parallel,
+  <https://parallel.ai/pricing>; Firecrawl, <https://www.firecrawl.dev/pricing>.
 - **What:** the page's address, without the part after `#`, and your key for that service if there is one.
   The request goes from your machine to the service, which then fetches the page itself and can keep a
   saved copy of it. Your briefing, your files, the model's name and a session id are not sent. But an
@@ -271,7 +278,8 @@ gives that to the seat.
   Firecrawl; one with a parameter whose name says it is a secret or a session id (`token`, `api_key`,
   `signature`, `sessionid` and the like); and one on your own machine or a private network, or whose host
   name your machine cannot look up. When the page redirects, this is also checked for
-  every address amicus opens on the way.
+  every address amicus opens on the way. The service opens the page itself, though: a site can redirect it to
+  another address, which amicus does not see and cannot check.
 - **The limit of that check:** other secrets are recognized only by the name beside them. A secret in the path
   itself, as in some private share links, or under a name like `code` or `ticket`, is still sent. So is a local provider's
   key there, unless amicus knows its form.

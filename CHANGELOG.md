@@ -5,14 +5,18 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.25.0] - 2026-12-29
+
 A page that a council seat cannot read now goes to an outside page reader, so the seat gets its text instead of an error.
-**This changes what leaves your machine by default:** the addresses of such pages go to Parallel or Firecrawl. See Changed.
+**This changes what leaves your machine by default:** the addresses of such pages go to Parallel or Firecrawl, unless you
+turn the page reader off. See Changed.
 
 ### Added
 
 - **A page reader for council seats.** When a page a seat opens with `webfetch` fails, is a nearly empty web page
   (HTML with under 200 characters of text) or is a PDF, amicus gets its text from an outside service: Parallel first for web pages, Firecrawl first for
-  PDFs, and the other one when the first has no usable text. You need no key. A seat can ask for 8 pages, each service has
+  PDFs, and the other one when the first has no usable text, or no more than a nearly empty page already had. You need no
+  key: both have a free tier, with limits. A seat can ask for 8 pages, each service has
   20 seconds, and Firecrawl reads the first 30 pages of a PDF. The `pageReader` setting takes `"auto"`, `"parallel"`,
   `"firecrawl"` or `"off"`. It needs OpenCode's config folder to be prepared, and stays off where it cannot be, for
   example without access to npm. See [docs/configuration.md § Page reader](./docs/configuration.md#page-reader-pagereader). (#377)
@@ -24,7 +28,8 @@ A page that a council seat cannot read now goes to an outside page reader, so th
   pages each service read for the seats that answered, and how often one refused because there were too many requests, or
   that the page reader did not run. The exit code does not change. `run.json` records the setting as `pageReader`, and
   `sources` gains `by`, `tried` and `readerLimited`. (#377)
-- **`amicus doctor` has a "Page reader" row:** the services in use, whether each has a key, or why it is off. (#377)
+- **`amicus doctor` has a "Page reader" row:** the services in use, whether each has a key, or why it is off. It warns when
+  `OPENCODE_PURE` is set or a folder that amicus does not prepare is not ready, because the page reader then cannot start. (#377)
 
 ### Changed
 
@@ -32,7 +37,8 @@ A page that a council seat cannot read now goes to an outside page reader, so th
   the web search setting is on, also when it is Exa, for task runs and for review runs with `--tools webfetch`. The service
   gets the page's address without the part after `#`, and your key for it if there is one, and fetches the page itself.
   Pages that open normally are not sent. An address that amicus sees holds a password or a secret, or that is private, is
-  not sent, but a secret in the path or under an ordinary name can be. **To turn it off,** set `"pageReader": "off"` in
+  not sent, but a secret in the path or under an ordinary name can be. When a page redirects, amicus checks every address it
+  opens on the way, but not where the service itself is redirected. **To turn it off,** set `"pageReader": "off"` in
   `~/.config/amicus/config.json`; `"webSearch": "off"` also does it, unless you have set `pageReader`. A council whose models are all
   local does not use it by default. Judges, the chair, `amicus start`, `amicus fanout` and runs with `--agent` never do.
   See [PRIVACY.md](./PRIVACY.md#page-reader). (#377)
@@ -46,6 +52,16 @@ A page that a council seat cannot read now goes to an outside page reader, so th
 
 - **A page that stalls half-way no longer hangs a seat** while the page reader is on. It ends after 15 seconds in which
   nothing arrives, or after 120 seconds in all; a slow page that keeps arriving still opens. (#377)
+
+### Known limits of this release
+
+- **The page reader is not used on an engine start that would have to wait for npm.** The run says so in a `Note:`. A package
+  that you added by hand to OpenCode's folder and never installed is not always noticed: that start can be slow, or fail
+  without access to npm.
+- **A page that a site names after `#` in its address can stay nearly empty.** That part of the address is never sent, so the
+  service cannot find the page, and the report still lists it as opened.
+- **Scanned PDFs were not tested.** They have no text of their own to read.
+- **What the services spend is not in a run's cost,** and `--max-cost` does not limit it.
 
 ## [4.24.0] - 2026-12-28
 

@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.24.0** (2026-12-28). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.25.0** (2026-12-29). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1, v4.16.2 and v4.23.1–v4.23.3) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window, v4.23.1's `engine-db` and `opencode-config` doctor rows, v4.23.2's `resumeFailed` and `subtreeCost` fields, v4.23.3's per-leg `reason` in a failed wave's status) it did so to
@@ -38,9 +38,10 @@ copy of the pull request's head, by default), and v4.22.0 changed who installs t
 package (amicus does, out of process and with a notice, before the engine's first start), and
 v4.23.0 changed where amicus's engines keep their sessions (in a database file of their own, not
 the one every OpenCode on the machine shares), and v4.24.0 changed what a council's task seats may do and what its
-chair is told (they can search the web by default, and the chair reads the judges' notes), so each gets a section. See `CHANGELOG.md` for what each one contained.
+chair is told (they can search the web by default, and the chair reads the judges' notes), and v4.25.0 changed what
+happens to a page a seat cannot open (an outside service reads it, by default), so each gets a section. See `CHANGELOG.md` for what each one contained.
 
-**Status:** v4.0 through **v4.24.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1, v4.16.2 and v4.23.1–v4.23.3 patch releases —
+**Status:** v4.0 through **v4.25.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1, v4.16.2 and v4.23.1–v4.23.3 patch releases —
 everything on this page is a record of what landed, not a plan. Composition — the scope that
 carried the number v4.6 here until the degrade-announcement-invariant milestone took the v4.6.0
 release (2026-08-02) — is now an unscheduled candidate for the next rev, tabled in its own section
@@ -969,6 +970,19 @@ really opened, and a warning the judges agree on reaches the final answer.
   saves. *(S)*
 > Why here: seats were told to check facts and had no way to find a page, so they guessed addresses. Search fixes that only
 > if a reader can see what was opened, and if the judges' doubts about it reach the answer.
+
+## v4.25 — "A page that will not open gets read anyway" *(a page reader for council seats, through Parallel and Firecrawl — the second half of issue 377)* — ✅ SHIPPED v4.25.0, 2026-12-29
+**Benefit:** a council can use PDFs and the many sites that refuse automated visitors, and the report says who read each page.
+
+- **★ Pages a seat cannot open are read by an outside service** — a page that fails, comes back nearly empty or is a PDF goes
+  to Parallel or Firecrawl, each backing up the other, with no key; `"pageReader": "off"` turns it off, and an address with
+  a password or a secret amicus recognizes, or a private one, is not sent. *(L)*
+- **The report names the service that read each page** — with one note per run, also when a service refused or the page
+  reader did not run. *(M)*
+- **Your own Firecrawl key** — `amicus key firecrawl <key>` tests it for free and saves it; `amicus doctor` shows the services
+  in use. *(S)*
+> Why here: v4.24 let seats find pages, and many of the pages they found did not open: official sites answered with a refusal,
+> and a PDF arrived as unreadable data. The page reader sends out an address, never the page's text or your prompt.
 
 ## Backlog (tracked, not scheduled)
 

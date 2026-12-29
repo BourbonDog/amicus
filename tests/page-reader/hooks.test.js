@@ -278,17 +278,20 @@ describe('a page with almost no text', () => {
       metadata: { truncated: false, readBy: 'webfetch' } });
   });
 
-  test('a first reader with no more text than the page: the second one is asked', async () => {
+  test.each([
+    ['a first reader with no more text than the page: the second one is asked', READ, { output: READ, metadata: { readBy: 'firecrawl' } }],
+    ['neither reader has more text than the page: its own stays', 'Lost', { output: 'Lost', metadata: { readBy: 'webfetch' } }],
+  ])('%s', async (_name, second, result) => {
     const { readOutside } = require('../../src/page-reader/read-page');
     const asked = [];
     const fetchFn = async (service) => {
       const parallel = service.includes('parallel');
       asked.push(parallel ? 'parallel' : 'firecrawl');
-      const structuredContent = parallel ? { results: [{ full_content: 'Lost' }] } : { markdown: READ, metadata: { statusCode: 200 } };
+      const structuredContent = parallel ? { results: [{ full_content: 'Lost' }] } : { markdown: second, metadata: { statusCode: 200 } };
       return Response.json({ jsonrpc: '2.0', id: 1, result: { structuredContent } });
     };
     const t = await setup(() => page('Lost'), undefined, { readOutside: (url, options) => readOutside(url, { ...options, fetchFn }) });
-    await expect(t.webfetch({ url: PAGE })).resolves.toMatchObject({ output: READ, metadata: { readBy: 'firecrawl' } });
+    await expect(t.webfetch({ url: PAGE })).resolves.toMatchObject(result);
     expect(asked).toEqual(['parallel', 'firecrawl']);
   });
 
