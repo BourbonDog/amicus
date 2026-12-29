@@ -50,7 +50,7 @@ function isShipped(bytes) {
   const marked = MARKER.exec(text);
   // A marker whose fingerprint does not match is a page someone edited.
   // Named mutant "NOTESHASH": return true for any marker; reddens "a lesson added to the installed page is in the config folder after the next install".
-  // Named mutant "NOTESLINE1": hash only what follows line 1; reddens "a marked page with a note at the end of line 1 is the user's".
+  // Named mutant "NOTESLINE1": fingerprint only what follows line 1, here and in the test's MARKED; reddens "a marked page with a note at the end of line 1 is the user's".
   if (marked) { return sha256(text.replace(marked[1], '')) === marked[1]; }
   return RELEASED.has(sha256(lf));
 }
