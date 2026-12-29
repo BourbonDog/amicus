@@ -49,12 +49,14 @@ function seatFactsOf(input) {
   // tests/council/run-lessons.test.js "a seat that answered only in its reasoning channel delivered nothing".
   const delivered = r => r.status === 'complete' && r.promoted !== true;
   const nameOf = r => r.seat || r.model; // the name seat-sources.js :: seatSourcesOf gives the seat's row
+  // Named mutant "WEBUNCHECKED": drop `.map(sanitizeSources)`; reddens tests/council/run-lessons.test.js "a malformed sources row costs only the web facts".
   const web = objects(sources).map(sanitizeSources).filter(Boolean);
   const webOf = (r) => {
-    const own = web.filter(w => w.seat === nameOf(r));
-    // Two twins that no leg could be bound to share one name. Named mutant "TWINSSHAREPAGES": drop the second test; reddens
+    // Two twins that no leg could be bound to share one name. Named mutant "TWINSSHAREPAGES": `delivered(r)` alone; reddens
     // tests/council/run-lessons.test.js "twins no row can tell apart: no web facts for either, never the other one's".
-    return delivered(r) && own.length === 1 && bench.filter(b => delivered(b) && nameOf(b) === nameOf(r)).length === 1 ? own[0] : null;
+    // Named mutant "DEADTWINSPAGES": drop `delivered(r) &&`; reddens the same file's "of two such twins, a dead one does not get the living one's pages".
+    const alone = delivered(r) && bench.filter(b => delivered(b) && nameOf(b) === nameOf(r)).length === 1;
+    return alone ? web.find(w => w.seat === nameOf(r)) : null;
   };
   const retried = (r) => {
     // Named mutant "RETRYWAVEIGNORED": drop this line; reddens tests/council/run-lessons.test.js "twins, the first one healed: only it was retried".
@@ -84,6 +86,8 @@ function lessonsOf(facts, { intent } = {}) {
   const work = intent === 'task' ? 'answer' : 'review';
   return facts.flatMap((f) => {
     const { ok, failed, limited } = f.searches || {};
+    // Named mutants "ONLYSEARCHPLURAL" and "ONEADDRESSPLURAL": keep only the last arm here, or in 'pages-not-opened'; redden
+    // tests/council/run-lessons.test.js "the only search refused" and "one of one".
     const refused = ok + failed === 1 ? 'its only web search was' : `${limited} of its ${ok + failed} web searches ${limited === 1 ? 'was' : 'were'}`;
     const texts = {
       'seat-lost': !f.delivered && `delivered no ${work}${f.retried ? ', even after a second attempt' : ''}`,

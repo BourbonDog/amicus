@@ -191,6 +191,7 @@ function statusPayload(project, taskId) {
   }
   // Issue 380: facts about the seats for the user's own notes. run.json is a file in the tree, so only entries of the known shape pass.
   // Named mutant "LESSONSWHILERUNNING": drop the status test; reddens tests/mcp-council-status.test.js "a running run: neither field".
+  // Named mutant "LESSONSUNCHECKED": `(run.lessons || [])` for the check; reddens the same file's "a list with nothing usable: neither field".
   const lessons = run.status === 'running' ? [] : require('./council/run-lessons').checkedLessons(run.lessons);
   if (lessons.length) { Object.assign(payload, { lessons, notesFile: require('./utils/user-notes-path').userNotesPath() }); }
   return markLive(sanitizeRunText(payload));

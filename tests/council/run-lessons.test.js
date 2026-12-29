@@ -95,6 +95,11 @@ describe('seatFactsOf', () => {
     expect(seatFactsOf({ runStats: [row('t'), row('t')], sources, seats: buildSeats(['t', 't']) }).map(f => 'cited' in f)).toEqual([false, false]);
   });
 
+  test('of two such twins, a dead one does not get the living one\'s pages', () => {
+    const input = { runStats: [row('t'), lost('t')], sources: [web('t', { cited: cites('none') })], seats: buildSeats(['t', 't']) };
+    expect(seatFactsOf(input).map(f => [f.delivered, f.cited])).toEqual([[true, 1], [false, undefined]]);
+  });
+
   test.each([undefined, null, {}, 'x', { runStats: {} }, { runStats: [null, 7, [], {}, { role: 'seat' }, { role: 'seat', model: 5 }], sources: 'x', seats: 7 }])(
     'malformed input %j gives no facts and no exception', (input) => {
       expect(seatFactsOf(input)).toEqual([]);

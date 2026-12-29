@@ -107,6 +107,7 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   for (const row of lateErrorRowsOf(verdict && verdict.runStats)) { process.stderr.write(formatDegrade(row)); }
   // Issue 380: for the host, in run.json only, and after every prompt was sent.
   // Named mutant "LESSONSEMPTY": drop the length test; reddens tests/council/run-lessons.test.js "a clean run has no lessons key, and its status has neither field".
+  // Named mutant "SEATSUNWIRED": drop `seats: o.seats`; reddens the same file's "twins, the first one dead after two attempts: its loss and its twin's pages each name the right seat".
   const lessons = lessonsOf(seatFactsOf({ runStats: record.runStats, sources: o.sources, seats: o.seats }), { intent: o.intent });
   if (lessons.length) { runState.checkpoint(o.runDir, { lessons }); }
   runState.updateStage(o.runDir, 'verdict', { status: 'complete', completedAt: now() });
